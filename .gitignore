@@ -12,3 +12,6 @@ data/
 
 .DS_Store
 .env
+
+.idea/
+*.executed.ipynb
