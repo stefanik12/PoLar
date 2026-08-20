@@ -67,26 +67,44 @@ def _qwen2_forward_patch(
     all_self_attns = () if output_attentions else None
 
     logger.debug(f"using custom_path {self.custom_path}")
-    for decoder_layer in [self.layers[i] for i in self.custom_path]:
-        if output_hidden_states:
-            all_hidden_states += (hidden_states,)
+    # Loop-safe execution (opt-in via `self.loop_safe = True`): key each executed
+    # step to its OWN cache slot -- its position in the path -- instead of the
+    # layer's original index. Without this, a repeated ("circular") layer index
+    # writes the same KV-cache slot twice in one forward pass and desyncs the
+    # cache under use_cache=True. Remapping self_attn.layer_idx to the path
+    # position gives every occurrence its own slot; restored in `finally`.
+    loop_safe = getattr(self, "loop_safe", False)
+    saved_layer_idx = None
+    if loop_safe:
+        saved_layer_idx = [lyr.self_attn.layer_idx for lyr in self.layers]
+    try:
+        for pos, layer_i in enumerate(self.custom_path):
+            decoder_layer = self.layers[layer_i]
+            if loop_safe:
+                decoder_layer.self_attn.layer_idx = pos
+            if output_hidden_states:
+                all_hidden_states += (hidden_states,)
 
-        layer_outputs = decoder_layer(
-            hidden_states,
-            attention_mask=causal_mask,
-            position_ids=position_ids,
-            past_key_value=past_key_values,
-            output_attentions=output_attentions,
-            use_cache=use_cache,
-            cache_position=cache_position,
-            position_embeddings=position_embeddings,
-            **flash_attn_kwargs,
-        )
+            layer_outputs = decoder_layer(
+                hidden_states,
+                attention_mask=causal_mask,
+                position_ids=position_ids,
+                past_key_value=past_key_values,
+                output_attentions=output_attentions,
+                use_cache=use_cache,
+                cache_position=cache_position,
+                position_embeddings=position_embeddings,
+                **flash_attn_kwargs,
+            )
 
-        hidden_states = layer_outputs[0]
+            hidden_states = layer_outputs[0]
 
-        if output_attentions:
-            all_self_attns += (layer_outputs[1],)
+            if output_attentions:
+                all_self_attns += (layer_outputs[1],)
+    finally:
+        if saved_layer_idx is not None:
+            for lyr, idx in zip(self.layers, saved_layer_idx):
+                lyr.self_attn.layer_idx = idx
     
     last_hidden_state = self.norm(hidden_states)
 

@@ -95,10 +95,13 @@ def infer_original_depth(model_path: str) -> int:
         return 36
     if "llama-3.2" in name and "3b" in name:
         return 28
+    # DeepSeek-R1-Distill-Qwen-7B (Qwen2 arch) has 28 decoder layers.
+    if "deepseek-r1-distill-qwen" in name and "7b" in name:
+        return 28
     raise ValueError(
         "Unsupported model_path for this release. Supported models: "
         "LLaMA-3.2-3B-Instruct, Qwen1.5-MoE-A2.7B-Chat, "
-        "Qwen2.5-3B-Instruct, and Qwen3-8B."
+        "Qwen2.5-3B-Instruct, Qwen3-8B, and DeepSeek-R1-Distill-Qwen-7B."
     )
 
 def resolve_dart_base_path(model_path: str, data_root: Optional[str] = None) -> str:

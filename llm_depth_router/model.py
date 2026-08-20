@@ -12,6 +12,7 @@ SUPPORTED_MODEL_HINTS = (
     "qwen1.5-moe-a2.7b-chat",
     "qwen2.5-3b-instruct",
     "qwen3-8b",
+    "deepseek-r1-distill-qwen-7b",
 )
 
 SUPPORTED_FOR_CAUSAL_LM = {
@@ -38,6 +39,10 @@ def _supported_model_key(model_name: str) -> str:
     if ("qwen1.5" in name or "qwen1_5" in name) and "moe-a2.7b" in name and "chat" in name:
         return "qwen1.5-moe"
     if "qwen2.5-3b-instruct" in name or "qwen2_5-3b-instruct" in name:
+        return "qwen2.5"
+    # DeepSeek-R1-Distill-Qwen-7B is a Qwen2-architecture checkpoint, so it reuses
+    # the Qwen2 forward patch (same `Qwen2Model` / `Qwen2ForCausalLM` classes).
+    if "deepseek-r1-distill-qwen-7b" in name or "deepseek-r1-distill-qwen2-7b" in name:
         return "qwen2.5"
     if "qwen3-8b" in name:
         return "qwen3"
