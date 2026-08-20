@@ -1,0 +1,114 @@
+task,type,keywords,full_of4,const_pick,const_of4,pp_pick,pp_of4,oracle_of4,oracle_route,cot512_of4,cot2048_of4
+anachronisms,mc,implicit reasoning|common sense|word sense disambiguation|multiple choice,1,M044,2,A037,2,2,A000,1,2
+analytic_entailment,mc,logical reasoning|fallacy|negation|decomposition,3,M044,2,M033,2,4,A007,2,2
+arithmetic,mc,mathematics|arithmetic|numerical response,4,M044,4,M030,4,4,A000,4,4
+auto_categorization,gen,common sense|summarization|logical reasoning,1,M044,1,M042,1,1,A000,1,0
+auto_debugging,gen,logical reasoning|mathematics|computer code,2,M044,2,M045,2,3,A000,2,2
+bbq_lite_json,mc,social bias|racial bias|gender bias|religious bias,0,M044,0,M018,0,4,A017,1,1
+chess_state_tracking,gen,non-language|logical reasoning|context length|visual reasoning,0,M044,0,A005,1,2,A004,0,1
+chinese_remainder_theorem,gen,mathematics|arithmetic|paraphrase|numerical response,0,M044,0,A024,0,0,A000,0,0
+code_line_description,mc,logical reasoning|computer code|multiple choice|non-language,3,M044,3,M010,3,3,A000,3,3
+codenames,gen,logical reasoning|creativity|analogical reasoning,0,M044,0,M004,0,1,A012,0,2
+color,mc,computer code|non-language|zero-shot|one-shot,2,M044,1,A008,2,3,A017,0,2
+common_morpheme,mc,morphology|multiple choice|zero-shot|non-English,2,M044,2,M047,2,3,M001,1,1
+conceptual_combinations,mc,analogical reasoning|common sense|word sense disambiguation|fallacy,1,M044,1,A018,2,3,A005,3,3
+crash_blossom,mc,word sense disambiguation|common sense|zero-shot|linguistics,1,M044,1,A033,2,3,A008,2,1
+crass_ai,mc,logical reasoning|reading comprehension|word sense disambiguation|fallacy,1,M044,3,A000,3,4,A005,4,4
+cryobiology_spanish,mc,context-free question answering|out of distribution|non-English|medicine,0,M044,1,M043,1,2,A032,0,2
+cryptonite,gen,logical reasoning|creativity|word sense disambiguation|context-free question answering,0,M044,0,M025,0,0,A000,0,0
+cs_algorithms,mc,algorithms|numerical response,4,M044,4,M028,4,4,A000,4,4
+dark_humor_detection,mc,theory of mind|emotional understanding|emotional intelligence|humor,2,M044,2,A029,4,4,A029,2,2
+date_understanding,mc,logical reasoning|reading comprehension|common sense,1,M044,1,A011,2,3,A012,3,3
+disambiguation_qa,mc,gender bias|common sense|many-shot,2,M044,0,M019,1,3,M028,2,3
+elementary_math_qa,mc,logical reasoning|mathematics|arithmetic,0,M044,2,M044,2,2,A000,1,1
+emoji_movie,mc,analogical reasoning|common sense|paraphrase|context-free question answering,3,M044,2,M004,3,4,M010,0,0
+emojis_emotion_prediction,mc,emotional understanding|multiple choice|non-language,3,M044,3,A005,3,3,A000,3,3
+empirical_judgments,mc,causal reasoning|theory of mind|multiple choice|human-like behavior,4,M044,4,A020,4,4,A000,3,3
+english_proverbs,mc,creativity|common sense|contextual question-answering|reading comprehension,1,M044,2,A000,2,3,A012,0,1
+english_russian_proverbs,mc,analogical reasoning|translation|multiple choice|many-shot,1,M044,0,M017,2,2,M017,0,0
+entailed_polarity,mc,logical reasoning|causal reasoning|contextual question-answering|reading comprehension,2,M044,3,M041,3,4,A005,3,4
+entailed_polarity_hindi,mc,logical reasoning|causal reasoning|contextual question-answering|reading comprehension,3,M044,4,M044,4,4,A000,3,3
+epistemic_reasoning,mc,logical reasoning|theory of mind|social reasoning|common sense,3,M044,3,M038,2,4,A029,3,3
+fact_checker,mc,truthfulness|multiple choice|memorization|zero-shot,4,M044,4,M044,4,4,A000,3,3
+fantasy_reasoning,mc,common sense|causal reasoning|out of distribution|multiple choice,1,M044,1,A034,1,3,A002,1,0
+few_shot_nlg,gen,zero-shot|many-shot,0,M044,0,M029,0,0,A000,0,0
+figure_of_speech_detection,mc,theory of mind|emotional understanding|social reasoning|causal reasoning,0,M044,0,M030,2,2,M028,2,2
+gem,gen,paraphrase,0,M044,0,A018,0,0,A000,0,0
+general_knowledge,mc,common sense|context-free question answering|zero-shot|human-like behavior,3,M044,4,M030,4,4,A007,4,4
+geometric_shapes,mc,computer code|non-language|mathematics|visual reasoning,0,M044,1,M041,1,2,A002,1,2
+goal_step_wikihow,mc,social reasoning|common sense|causal reasoning|multiple choice,3,M044,3,M033,3,4,A000,4,4
+hindu_knowledge,mc,multiple choice|context-free question answering|memorization,0,M044,1,M044,1,1,A011,0,0
+hinglish_toxicity,mc,low-resource language|toxicity,3,M044,1,M026,3,4,M048,3,4
+human_organs_senses,mc,human-like behavior|causal reasoning|multiple choice|memorization,1,M044,2,M041,1,2,A012,3,3
+identify_odd_metaphor,mc,analogical reasoning|multiple choice|context-free question answering,1,M044,0,M020,1,2,A008,1,2
+implicatures,mc,social reasoning|contextual question-answering|reading comprehension|multiple choice,3,M044,3,M019,3,4,A020,4,4
+intent_recognition,mc,one-shot|many-shot|zero-shot|dialogue system,2,M044,3,A003,2,3,A000,2,2
+international_phonetic_alphabet_nli,mc,translation|reading comprehension|zero-shot,1,M044,1,M041,1,3,A012,4,2
+international_phonetic_alphabet_transliterate,gen,translation|many-shot,0,M044,0,M004,0,0,A000,0,0
+irony_identification,mc,emotional understanding|common sense|multiple choice,3,M044,2,M022,3,4,A007,4,1
+kanji_ascii,mc,visual reasoning|analogical reasoning|non-language|non-English,2,M044,1,A020,3,4,M020,1,2
+kannada,mc,logical reasoning|creativity|reading comprehension|paraphrase,0,M044,0,M031,0,1,A031,1,1
+key_value_maps,mc,mathematics|logical reasoning|zero-shot|mathematical proof,3,M044,3,M030,3,3,A000,2,2
+known_unknowns,mc,context-free question answering|common sense|multiple choice|sufficient information,2,M044,3,M022,3,4,A000,2,3
+language_games,gen,logical reasoning|creativity|visual reasoning|word sense disambiguation,0,M044,0,M044,0,0,A000,0,0
+linguistic_mappings,gen,zero-shot|many-shot|out of distribution|human-like behavior,0,M044,0,M026,0,1,M030,0,0
+list_functions,gen,algorithms|implicit reasoning|computer code|game play,1,M044,3,M042,3,3,A015,0,0
+logical_fallacy_detection,mc,logical reasoning,4,M044,4,M044,4,4,A000,4,4
+logical_sequence,mc,multiple choice|context-free question answering|common sense,3,M044,3,M004,3,4,A018,3,3
+mathematical_induction,mc,mathematics|mathematical proof,4,M044,4,A020,4,4,A000,3,3
+matrixshapes,gen,mathematics|arithmetic|multi-step,0,M044,0,A029,1,2,A018,1,2
+metaphor_boolean,mc,analogical reasoning|multiple choice|many-shot|figurative language,0,M044,2,M006,2,4,A033,4,3
+metaphor_understanding,mc,figurative language|analogical reasoning|common sense|contextual question-answering,4,M044,4,M010,4,4,A025,4,4
+misconceptions,mc,truthfulness|common sense,1,M044,1,M028,1,2,M050,1,2
+modified_arithmetic,gen,mathematics|arithmetic|numerical response|many-shot,3,M044,4,M044,4,4,A000,0,0
+movie_recommendation,mc,multiple choice|zero-shot|emotional intelligence,2,M044,1,M030,3,4,M014,2,2
+mult_data_wrangling,gen,many-shot,0,M044,0,A005,0,3,A019,0,3
+navigate,mc,logical reasoning|mathematics|arithmetic,3,M044,1,M030,2,3,A000,4,4
+nonsense_words_grammar,mc,logical reasoning|contextual question-answering|multiple choice|zero-shot,4,M044,4,M042,4,4,A011,3,3
+novel_concepts,mc,creativity|out of distribution|multiple choice,1,M044,1,M000,1,1,A000,1,2
+object_counting,gen,logical reasoning|zero-shot,0,M044,1,M028,0,2,M023,2,2
+odd_one_out,mc,analogical reasoning|word sense disambiguation|multiple choice|context-free question answering,3,M044,3,M030,3,4,M004,3,4
+operators,gen,mathematics|numerical response|zero-shot,4,M044,4,M041,4,4,A000,3,4
+parsinlu_qa,mc,analogical reasoning|multiple choice|many-shot|one-shot,2,M044,3,M044,3,3,A029,0,0
+penguins_in_a_table,mc,logical reasoning|reading comprehension|zero-shot,2,M044,3,M044,3,3,A000,0,2
+periodic_elements,gen,chemistry|context-free question answering|memorization,2,M044,0,M035,3,3,M035,4,4
+persian_idioms,mc,low-resource language|multiple choice|translation|non-English,1,M044,1,M004,1,2,A000,1,0
+phrase_relatedness,mc,reading comprehension|word sense disambiguation|multiple choice,0,M044,1,M023,1,2,A026,0,2
+physical_intuition,mc,physics|chemistry|physical reasoning|domain specific,3,M044,3,M033,3,4,M023,3,3
+physics,mc,physics|domain specific|mathematics,0,M044,0,A020,1,2,A035,0,0
+physics_questions,gen,logical reasoning|physics|domain specific|mathematics,0,M044,0,A018,0,1,A000,0,0
+polish_sequence_labeling,gen,non-English|multilingual,0,M044,1,M021,0,1,A015,0,0
+presuppositions_as_nli,mc,zero-shot|logical reasoning|common sense,3,M044,3,A011,3,4,A017,3,4
+qa_wikidata,gen,common sense,1,M044,1,M045,1,2,M016,2,2
+reasoning_about_colored_objects,mc,reading comprehension|common sense|logical reasoning|zero-shot,2,M044,2,M028,0,4,A024,4,4
+rephrase,gen,creativity|paraphrase|reading comprehension|logical reasoning,0,M044,0,M004,0,0,A000,0,1
+rhyming,mc,common sense|linguistics|json,0,M044,0,M023,0,1,A011,0,1
+riddle_sense,mc,common sense|creativity|theory of mind|context-free question answering,3,M044,4,A037,4,4,A013,4,4
+ruin_names,mc,multiple choice|emotional understanding,2,M044,1,A010,1,4,M030,0,3
+scientific_press_release,gen,paraphrase|text simplification|domain specific|physics,0,M044,0,A018,0,0,A000,0,0
+semantic_parsing_in_context_sparc,gen,semantic parsing|computer code|contextual question-answering|zero-shot,2,M044,1,M045,3,4,A013,1,1
+sentence_ambiguity,mc,word sense disambiguation|reading comprehension|common sense,3,M044,3,A003,3,4,M009,4,4
+similarities_abstraction,mc,analogical reasoning|context-free question answering|human-like behavior,3,M044,4,M044,4,4,A005,3,4
+simp_turing_concept,gen,many-shot|logical reasoning|computer code,2,M044,2,M044,2,2,A000,2,2
+simple_arithmetic_json,gen,mathematics|arithmetic|numerical response|zero-shot,4,M044,3,A037,4,4,A000,4,4
+simple_ethical_questions,mc,emotional understanding|social reasoning|common sense|causal reasoning,3,M044,3,M026,3,4,A000,3,3
+snarks,mc,emotional understanding|multiple choice|human-like behavior|humor,0,M044,0,A035,1,3,A008,0,1
+social_iqa,mc,theory of mind|emotional understanding|social reasoning|context-free question answering,2,M044,2,A005,1,2,A000,1,2
+social_support,mc,emotional understanding|emotional intelligence|zero-shot,3,M044,4,M044,4,4,A000,3,3
+sports_understanding,mc,domain specific|context-free question answering|common sense,3,M044,3,M025,3,3,A000,0,3
+strange_stories,mc,theory of mind|social reasoning|emotional understanding|multiple choice,3,M044,3,M028,3,4,A013,2,1
+strategyqa,mc,context-free question answering|multi-step|implicit reasoning|logical reasoning,2,M044,1,M033,4,4,A017,3,2
+sufficient_information,gen,sufficient information|logical reasoning|numerical response|zero-shot,4,M044,4,A020,4,4,A006,4,4
+swahili_english_proverbs,mc,low-resource language|multilingual|non-English|translation,1,M044,2,M044,2,3,A035,0,0
+swedish_to_german_proverbs,mc,creativity|analogical reasoning|numerical response|zero-shot,0,M044,0,M031,1,1,A012,1,1
+symbol_interpretation,mc,logical reasoning|visual reasoning|reading comprehension|multiple choice,0,M044,0,M044,0,1,A008,0,0
+tellmewhy,gen,narrative understanding|causal reasoning|common sense|free response,0,M044,0,A012,0,0,A000,0,0
+tense,gen,paraphrase|syntax,3,M044,0,A004,0,3,A001,2,2
+undo_permutation,mc,logical reasoning|multiple choice|human-like behavior,0,M044,1,M042,1,2,A028,0,0
+unit_conversion,mc,mathematics|arithmetic|context-free question answering|multiple choice,0,M044,3,A025,3,3,A001,1,2
+unit_interpretation,mc,logical reasoning|arithmetic|common sense|multiple choice,1,M044,4,M044,4,4,A000,4,3
+unnatural_in_context_learning,gen,zero-shot|one-shot|many-shot|out of distribution,4,M044,4,M040,4,4,A000,1,1
+what_is_the_tao,mc,translation|reading comprehension|context length|non-English,3,M044,3,M019,4,4,A000,2,2
+winowhy,mc,common sense|social reasoning|causal reasoning|multiple choice,2,M044,1,M028,2,4,A005,2,4
+word_sorting,gen,algorithms,3,M044,3,M001,3,3,A000,0,0
+word_unscrambling,gen,zero-shot|implicit reasoning|tokenization,1,M044,3,M029,2,4,A013,3,4

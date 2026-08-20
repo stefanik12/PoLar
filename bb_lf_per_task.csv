@@ -1,0 +1,251 @@
+function,family,target_function,max_gold_chars,full_of4,const_pick,const_of4,pp_pick,pp_of4,best_fixed_M045_of4,oracle_of4,oracle_route,cot512_correct,cot512_n,cot2048_correct,cot2048_n
+c001,remove,remove all but element 3,3,1,M019,2,M042,3,3,3,A015,0,4,0,4
+c002,remove,remove all but element 3,3,1,M019,0,M042,1,1,2,A012,0,4,1,4
+c003,remove,remove all but element 7,3,3,M045,4,M019,4,4,4,A013,1,4,0,4
+c004,remove,remove all but element 7,3,0,M045,2,M019,2,2,2,M000,0,4,0,4
+c005,remove,"remove all but element N + 1, N = element 1",3,1,M019,0,A037,1,1,2,M054,1,4,0,4
+c006,the first,the first 2 elements,6,4,M045,4,M030,4,4,4,A000,4,4,4,4
+c007,remove,remove all but the first 2 elements,6,4,M045,4,M030,4,4,4,A000,2,4,4,4
+c008,the first,the first 6 elements,18,2,M045,4,M019,4,4,4,A010,1,4,3,4
+c009,remove,remove all but the first 6 elements,18,3,M045,3,M019,4,3,4,A008,1,4,2,4
+c010,elements,"elements 2 through N + 1, N = element 1",18,3,M045,3,M029,3,3,3,A000,0,4,1,4
+c011,elements,elements 2 through 4,9,3,M045,3,M047,2,3,4,M019,1,4,0,4
+c012,remove,remove all but elements 2 through 4,9,3,M045,4,M044,4,4,4,A000,0,4,2,4
+c013,elements,elements 3 through 7,15,1,M045,1,M045,1,1,3,A010,0,4,0,4
+c014,remove,remove all but elements 3 through 7,15,1,M019,1,M020,1,1,2,A028,0,4,0,4
+c015,elements,"elements M + 2 through N + 2, M = element 1, N = element 2",15,0,M045,0,A010,0,0,1,A012,0,4,0,4
+c016,replace,replace element 2 with an 8,30,4,M045,4,M045,4,4,4,A000,0,4,3,4
+c017,replace,replace element 2 with an 8 if there is an element 2,27,4,M045,4,M027,4,4,4,A000,4,4,3,4
+c018,replace,replace element 6 with a 3,27,1,M045,2,M045,2,2,3,A028,0,4,0,4
+c019,replace,replace element 6 with a 3 if there is an element 6,30,2,M045,2,M042,2,2,2,A000,0,4,2,4
+c020,replace,replace the first element with the last element,30,0,M045,0,A010,0,0,2,A029,0,4,0,4
+c021,insert,insert an 8 as element 2,18,4,M045,4,M022,4,4,4,A000,0,4,0,4
+c022,insert,insert a 5 as element 2,33,4,M045,4,M023,4,4,4,A000,0,4,2,4
+c023,insert,insert as element 2: 8 if the list length > 5 else 5,30,2,M045,1,M047,2,1,3,A011,0,4,0,4
+c024,insert,insert as element 2: 8 if element 1 > 5 else 5,18,3,M019,3,M007,2,3,4,A005,1,4,0,4
+c025,remove,remove element 2,24,3,M045,2,A015,3,2,4,M019,0,4,1,4
+c026,remove,remove element 3,27,1,M045,2,M019,2,2,3,M022,1,4,0,4
+c027,remove,"remove element 2 if element 1 = element 2, else remove element 3",24,3,M045,3,M029,3,3,3,A000,2,4,1,4
+c028,remove,"remove element 2 if element 1 > element 2, else remove element 3",27,0,M045,0,M010,0,0,1,A013,0,4,0,4
+c029,remove,remove the first two elements,24,4,M019,4,M045,3,3,4,A000,0,4,2,4
+c030,remove,remove the last two elements,12,0,M019,1,A037,1,1,2,A015,1,4,3,4
+c031,remove,remove whichever are equal: the two elements or the last two,24,0,M045,0,A037,0,0,0,A000,0,4,1,4
+c032,remove,"remove two elements: the first two if element 1 > last element, else the last two",12,0,M045,0,M019,0,0,0,A000,0,4,0,4
+c033,swap,swap elements 1 and 4,27,1,M045,3,M019,3,3,4,A000,0,4,1,4
+c034,swap,swap elements 2 and 3,27,1,M045,2,M036,4,2,4,M036,0,4,3,4
+c035,swap,"swap elements 1 and 4 if element 2 = element 3, else swap elements 2 and 3",30,0,M019,1,M042,1,2,2,A012,0,4,0,4
+c036,swap,"swap elements 2 and 3 if element 2 > element 3, else swap elements 1 and 4",27,0,M045,1,M046,1,1,1,A000,0,4,1,4
+c037,append,append 3,33,4,M045,4,M028,4,4,4,A000,0,4,4,4
+c038,append,append 9,21,4,M045,4,M030,4,4,4,A000,0,4,4,4
+c039,append,"append 3 if the list length is 3, else append 9 if the list length is 9",30,3,M045,3,M028,3,3,4,A025,0,4,0,4
+c040,append,"append 3 if the list contains a 3, else append 9 if the list contains a 9",21,2,M045,3,M041,2,3,4,A011,1,4,2,4
+c041,the list,the list [9],3,4,M045,4,A002,4,4,4,A000,4,4,4,4
+c042,the list,"the list [5, 2]",6,4,M045,4,A002,4,4,4,A000,4,4,4,4
+c043,the list,"the list [8, 2, 7, 0, 3]",15,4,M045,4,M033,4,4,4,A000,4,4,4,4
+c044,the list,"the list [1, 9, 4, 3, 2, 5, 8, 0, 4, 9]",30,4,M045,4,M030,4,4,4,A000,4,4,4,4
+c045,the input,the input,27,4,M045,4,M042,4,4,4,A000,4,4,4,4
+c046,prepend,prepend 7,27,3,M045,3,M045,3,3,4,A000,1,4,2,4
+c047,concatenate,"concatenate [9, 6, 3, 8, 5] and input",42,4,M045,4,M009,4,4,4,A000,0,4,0,0
+c048,remove,remove all but element 1,3,4,M045,4,A002,4,4,4,A000,4,4,2,2
+c049,remove,remove element 1,27,4,M045,4,M041,3,4,4,A000,0,4,0,0
+c050,prepend,prepend element 1,30,4,M045,4,M019,4,4,4,A000,0,4,0,0
+c051,prepend,prepend element 1 five times,45,4,M045,4,M004,3,4,4,A003,0,4,0,0
+c052,repeat,repeat element 1 ten times,30,4,M045,4,M030,4,4,4,A000,3,4,0,0
+c053,replace,replace element 2 with element 1,27,4,M045,4,A037,4,4,4,A000,2,4,0,0
+c054,replace,replace elements 1 and 2 with element 3,30,0,M019,3,M042,4,4,4,A026,0,4,0,0
+c055,swap,swap elements 1 and 3 and elements 2 and 4,27,0,M019,0,M042,1,1,3,M018,0,4,0,0
+c056,remove,remove element 5,27,3,M045,2,M026,4,2,4,M008,0,4,0,0
+c057,insert,insert a 4 as element 7,24,3,M019,2,M045,3,3,4,A001,3,4,0,0
+c058,remove,remove the first 7 elements,6,0,M019,1,M042,2,3,3,M025,1,4,0,0
+c059,swap,swap elements 4 and 8,30,1,M019,3,M045,3,3,4,M021,0,4,0,0
+c060,elements,"elements 3, 2, 1, the number 4, then elements 5 and 7, in that order",18,0,M019,0,A012,0,0,0,A000,0,4,0,0
+c061,remove,remove all but the last element,3,4,M045,4,M044,4,4,4,A000,1,4,0,0
+c062,remove,remove the last element,27,1,M045,3,M045,3,3,4,A037,2,4,0,0
+c063,remove,"remove the first N + 1 elements, N = element 1",27,2,M045,2,M027,2,2,2,A000,1,4,0,0
+c064,remove,remove the first and last elements,24,0,M045,0,A003,1,0,1,A003,0,4,0,0
+c065,prepend,prepend 9 and append 7,30,4,M019,2,M030,4,3,4,A013,0,4,0,0
+c066,left-rotate,left-rotate by 1,27,4,M045,4,M045,4,4,4,A000,1,4,0,0
+c067,swap,swap the first and last elements,27,1,M019,1,M045,3,3,3,A028,1,4,0,0
+c068,concatenate,"concatenate input and [7, 3, 8, 4, 3]",42,4,M045,4,M020,4,4,4,A000,0,4,0,0
+c069,concatenate,"concatenate [9, 3, 4, 0], input, and [7, 2, 9, 1]",45,4,M045,4,M030,4,4,4,A000,1,4,0,0
+c070,concatenate,concatenate input with itself,42,4,M045,4,M019,4,4,4,A000,0,4,0,0
+c071,add,add 2 to every element,18,0,M019,1,M042,2,2,2,A010,0,4,0,0
+c072,repeat,repeat every element 2 times in order of appearance,18,4,M045,4,M041,3,4,4,A001,1,4,0,0
+c073,add,add the index to every element,12,1,M019,1,M027,3,2,3,A000,0,4,0,0
+c074,remove,remove every element whose value < 8,6,1,M019,1,A003,2,1,3,M030,1,4,0,0
+c075,remove,remove every element with an even index,12,0,M045,1,M042,1,1,2,A010,0,4,0,0
+c076,"the maximum,","the maximum, last element, length, first element, and minimum, in that order",19,1,M045,0,M033,1,0,1,A004,1,4,0,0
+c077,input,input length,3,0,M019,0,M023,1,0,2,A001,0,4,0,0
+c078,maximum,maximum element,3,3,M019,4,M047,1,2,4,M019,2,4,0,0
+c079,sum,sum of elements,3,4,M019,4,M047,4,4,4,A000,0,4,0,0
+c080,elements,elements in reverse order,30,2,M019,3,M042,4,3,4,M042,0,4,0,0
+c081,remove,remove all but element 3,4,3,M045,3,M044,4,3,4,A007,0,4,0,0
+c082,remove,remove all but element 3,4,2,M045,3,M042,3,3,4,A011,2,4,0,0
+c083,remove,remove all but element 7,4,2,M045,3,M042,4,3,4,M019,0,4,0,0
+c084,remove,remove all but element 7,4,1,M045,1,M019,1,1,2,M021,0,4,0,0
+c085,remove,"remove all but element N + 1, N = element 1",4,1,M045,3,A003,2,3,4,A012,0,4,0,0
+c086,swap,swap elements 1 and 4,31,2,M045,4,M045,4,4,4,A028,0,4,0,0
+c087,swap,swap elements 2 and 3,37,4,M045,4,M045,4,4,4,A010,0,4,0,0
+c088,swap,"swap elements 1 and 4 if element 2 = element 3, else swap elements 2 and 3",32,0,M045,1,M045,1,1,2,A000,0,4,0,0
+c089,swap,"swap elements 2 and 3 if element 2 > element 3, else swap elements 1 and 4",27,0,M045,2,M019,1,2,2,A010,0,4,0,0
+c090,the list,"the list [18, 42, 77, 20, 36]",20,4,M045,4,A037,4,4,4,A000,4,4,0,0
+c091,the list,"the list [81, 99, 41, 23, 22, 75, 68, 30, 24, 69]",40,4,M045,4,M030,4,4,4,A000,4,4,0,0
+c092,concatenate,"concatenate [92, 63, 34, 18, 55] with input",57,4,M045,4,M030,4,4,4,A000,3,4,0,0
+c093,repeat,repeat element 1 ten times,40,4,M045,4,M029,4,4,4,A000,0,0,0,0
+c094,swap,swap elements 1 and 3 and elements 2 and 4,36,0,M019,0,M042,1,1,2,A026,0,0,0,0
+c095,remove,remove the first and last elements,26,0,M045,0,M041,2,0,2,A012,0,0,0,0
+c096,prepend,prepend 98 and append 37,37,4,M045,4,M033,4,4,4,A000,0,0,0,0
+c097,concatenate,"concatenate [11, 21, 43, 19], input, and [7, 89, 0, 57]",54,3,M045,3,M028,3,3,4,A031,0,0,0,0
+c098,add,add the index to every element,38,0,M019,0,M047,0,0,1,A000,0,0,0,0
+c099,remove,remove all elements whose value < 50,8,1,M045,3,M036,1,3,3,M042,0,0,0,0
+c100,reversed,reversed input,36,0,M045,1,A003,1,1,2,A002,0,0,0,0
+c101,the list,"the list [11,19, 24, 33, 42, 5, 82, 0, 64, 9]",37,4,M045,4,M030,4,4,4,A000,0,0,0,0
+c102,the input,the input,20,4,M045,4,M028,4,4,4,A000,0,0,0,0
+c103,input,input length,3,2,M045,1,M019,2,1,4,A033,0,0,0,0
+c104,maximum,maximum element,4,3,M019,3,M004,4,3,4,A000,0,0,0,0
+c105,concatenate,concatenate all but the last element with all but the first element,35,2,M045,0,M019,1,0,3,A003,0,0,0,0
+c106,elements,elements in ascending order,27,1,M045,1,M027,0,1,3,M016,0,0,0,0
+c107,unique,unique elements,25,1,M045,1,M030,2,1,2,A003,0,0,0,0
+c108,sum,sum of elements,4,2,M045,2,M047,2,2,2,A003,0,0,0,0
+c109,product,product of elements,4,4,M045,4,M025,4,4,4,A000,0,0,0,0
+c110,three,three largest elements in ascending order,12,0,M045,1,M033,0,1,1,A000,0,0,0,0
+c111,repeat,"repeat the largest element N times, where N is the smallest element",52,0,M045,0,M043,1,0,1,A000,0,0,0,0
+c112,count,count from 1 to the last element,31,1,M045,0,M025,0,0,1,A000,0,0,0,0
+c113,keep,keep only elements whose ones digit is greater than element 1,20,0,M019,0,M030,0,0,1,M038,0,0,0,0
+c114,prepend,prepend the last element,22,4,M045,4,M045,4,4,4,A000,0,0,0,0
+c115,the unique,"the unique elements, prepended and appended by their sum",18,0,M045,0,M019,0,0,1,A005,0,0,0,0
+c116,reflect,reflect the input on itself,20,2,M045,3,M022,3,3,4,A003,0,0,0,0
+c117,left-rotate,left-rotate by three elements,26,1,M019,2,M042,2,2,4,M026,0,0,0,0
+c118,left-rotate,"left-rotate by N elements, N = last element",23,2,M045,2,A003,2,2,3,A010,0,0,0,0
+c119,prepend,"prepend or append 8, if necessary, so the list begins and ends with 8",21,1,M019,1,M007,1,1,4,A009,0,0,0,0
+c120,remove,remove all but first element,4,4,M045,4,M044,4,4,4,A000,0,0,0,0
+c121,remove,remove all but last element,4,3,M045,4,M042,4,4,4,A000,0,0,0,0
+c122,remove,remove all but penultimate element,4,3,M019,1,M042,2,2,3,A018,0,0,0,0
+c123,remove,"remove all but element N, N = last element",4,1,M019,2,A010,3,3,4,A000,0,0,0,0
+c124,element,"element M, M = element N, N = element 1",4,2,M045,2,M044,2,2,2,A000,0,0,0,0
+c125,keep,keep only elements whose tens digit equals the tens digit of element 1,15,2,M045,2,A003,2,2,3,M015,0,0,0,0
+c126,remove,remove element 1,27,4,M045,4,M023,4,4,4,A000,0,0,0,0
+c127,remove,remove last element,12,0,M045,1,M030,1,1,3,M041,0,0,0,0
+c128,elements,"elements in ascending order after removing elements 1, 2, and 5",22,0,M045,0,M019,0,0,0,A000,0,0,0,0
+c129,elements,"elements M + 2 through N + 2, M = element 1, N = element 2",17,1,M045,1,M022,1,1,1,A000,0,0,0,0
+c130,elements,"elements 2 through N + 1, N = element 1",21,0,M045,0,A010,0,0,0,A000,0,0,0,0
+c131,keep,keep only elements whose tens digit is even,26,1,M045,1,M019,1,1,1,A000,0,0,0,0
+c132,remove,remove element 3,20,1,M045,0,M022,2,0,3,M031,0,0,0,0
+c133,remove,remove elements 2 through 5,22,3,M045,3,M019,3,3,3,A007,0,0,0,0
+c134,remove,"remove elements M through N, M = element 1, N = element 2",28,0,M045,0,M010,0,0,0,A000,0,0,0,0
+c135,remove,remove the first 7,21,1,M045,1,M027,0,1,2,M019,0,0,0,0
+c136,remove,remove the first occurrence of the largest element,32,1,M045,0,M030,1,0,1,M023,0,0,0,0
+c137,remove,remove all occurrences of 3,24,0,M019,0,A028,0,0,1,A007,0,0,0,0
+c138,remove,remove all occurrences of element 1,29,0,M045,0,M023,0,0,1,A015,0,0,0,0
+c139,remove,remove all occurrences of the smallest and largest elements,27,0,M045,0,M027,0,0,1,M040,0,0,0,0
+c140,replace,replace element 2 with a 9,30,4,M045,4,M019,4,4,4,A000,0,0,0,0
+c141,replace,"replace element M + 2 with N, M = element 1, N = element 2; remove elements 1 and 2",29,0,M019,0,M018,0,0,0,A000,0,0,0,0
+c142,every,every digit in order of appearance,36,1,M045,1,M019,1,1,2,M054,0,0,0,0
+c143,replace,replace every occurrence of the largest element with the smallest element,36,0,M019,0,M023,0,0,0,A000,0,0,0,0
+c144,replace,replace every occurrence of the largest or smallest element with their absolute difference,37,0,M019,0,M008,0,0,0,A000,0,0,0,0
+c145,replace,replace every element with element 1,36,4,M019,4,M044,4,4,4,A000,0,0,0,0
+c146,absolute,"absolute difference of each consecutive pair, in order of appearance",28,0,M019,0,M045,0,0,0,A000,0,0,0,0
+c147,each,"each element, followed by its original index",26,4,M045,4,M019,4,4,4,A000,0,0,0,0
+c148,count,"count from 1 to each original element, in order of appearance",42,0,M019,0,A038,0,0,1,A003,0,0,0,0
+c149,replace,"replace each element, M, with M * element 1; remove element 1",27,1,M019,1,M045,1,1,2,M030,0,0,0,0
+c150,count,"count from element 1 up to each element, in order of appearance",55,1,M045,1,M029,1,1,1,A000,0,0,0,0
+c151,repeat,"repeat each element, M, M times, in order of appearance",45,0,M045,1,A037,1,1,1,A000,0,0,0,0
+c152,replace,replace each element with the product of its digits,36,0,M019,0,M042,0,0,0,A000,0,0,0,0
+c153,each,"each unique element followed by its number of occurrences, in order of appearance",34,0,M045,0,M007,0,0,1,M022,0,0,0,0
+c154,triple,triple each even element,34,0,M045,0,M006,0,0,1,M004,0,0,0,0
+c155,multiply,multiply each element by its index,38,0,M019,0,M047,0,0,1,A012,0,0,0,0
+c156,reverse,reverse the input and add each element to its new index,33,0,M045,0,M011,0,0,0,A000,0,0,0,0
+c157,each,"each element followed by 0 if even or 1 if odd, in order of appearance",40,1,M045,0,M011,0,0,2,A009,0,0,0,0
+c158,replace,"replace each element with 1 if element N equals N, else 0",30,0,M045,0,A037,1,0,1,A002,0,0,0,0
+c159,element,"element N counts the number of occurrences of N, up to the largest element",24,0,M045,0,A037,0,0,0,A000,0,0,0,0
+c160,replace,"replace each element, M, with 99 - M",40,0,M019,0,M046,0,0,0,A000,0,0,0,0
+c161,replace,"replace each element, M, with M + the input length - M’s index",35,0,M019,0,M043,0,0,0,A000,0,0,0,0
+c162,replace,"replace each element, M, with 3 * M + 7",27,0,M019,0,M043,0,0,0,A000,0,0,0,0
+c163,replace,"replace each element, M, with 2 * M - 10",16,0,M019,0,M042,0,0,0,A000,0,0,0,0
+c164,replace,"replace each element, M, with M / 4 + 5",30,0,M045,0,M042,0,0,1,A018,0,0,0,0
+c165,reverse,reverse the input and keep only even elements,25,0,M019,0,M011,0,0,0,A000,0,0,0,0
+c166,unique,unique elements in ascending order by the sum of their digits,30,0,M045,0,A037,0,0,0,A000,0,0,0,0
+c167,keep,keep only elements divisible by 3,14,0,M019,0,A010,0,0,0,A000,0,0,0,0
+c168,count,"count from 1 to 10, skipping the input’s length",28,0,M045,0,A013,0,0,1,A024,0,0,0,0
+c169,second,second largest element,4,1,M019,0,M045,1,1,2,A033,0,0,0,0
+c170,remove,remove all but element 1 and last element,8,3,M019,4,M033,4,4,4,A003,0,0,0,0
+c171,cumulative,cumulative sum of elements,37,2,M019,1,M047,2,1,2,A013,0,0,0,0
+c172,cumulative,cumulative product of elements,31,1,M045,1,M026,1,1,3,A028,0,0,0,0
+c173,replace,replace element N with the largest element in elements 1 through N,38,0,M019,0,M033,0,0,2,A021,0,0,0,0
+c174,keep,"keep the first N elements, where N is the number of unique elements",27,0,M045,0,M038,0,0,1,A024,0,0,0,0
+c175,keep,keep only elements larger than any preceding element,22,1,M045,1,A013,1,1,2,A007,0,0,0,0
+c176,sums,"sums of each consecutive pair of elements, in order of appearance",36,0,M019,0,M046,0,0,0,A000,0,0,0,0
+c177,interleave,interleave the input and the reversed input,30,2,M045,3,M007,2,3,4,A001,0,0,0,0
+c178,keep,keep only elements followed by an even number,26,0,M019,0,M030,0,0,0,A000,0,0,0,0
+c179,take,"take the largest element, append the second largest, prepend the third largest, append the fourth largest, and so on",36,0,M019,0,A028,0,0,0,A000,0,0,0,0
+c180,take,"take the smallest element, append the second smallest, prepend the third smallest, append the fourth smallest, and so on",35,0,M045,0,A010,0,0,0,A000,0,0,0,0
+c181,reverse,reverse the order of elements with even indices,37,2,M019,2,M045,3,3,4,M032,0,0,0,0
+c182,keep,keep every third element,12,3,M045,4,M019,4,4,4,M019,0,0,0,0
+c183,list,list the index minus 1 of elements 2 and following equal to element 1,9,0,M019,0,M040,1,0,1,A015,0,0,0,0
+c184,keep,keep only odd elements with an even index,7,0,M019,0,A013,0,0,1,A023,0,0,0,0
+c185,replace,replace the sublist between the first and last elements with its sum,11,0,M045,0,M027,0,0,0,A000,0,0,0,0
+c186,keep,keep only elements greater than element 1,16,0,M045,0,M006,0,0,1,A000,0,0,0,0
+c187,concatenate,"concatenate input with itself, separated by 0",41,4,M019,4,M041,4,4,4,A000,0,0,0,0
+c188,replace,"replace each element with 1 if it is divisible by 3, else 0",27,0,M019,1,A015,0,0,1,A010,0,0,0,0
+c189,count,count from the smallest element to the largest element,24,4,M019,4,M030,4,4,4,A015,0,0,0,0
+c190,count,count by 2 from the first element to the last element,28,1,M045,1,M004,1,1,2,A007,0,0,0,0
+c191,repeat,"repeat each element N times, where N is its tens digit, in order of appearance",60,0,M045,0,A038,0,0,0,A000,0,0,0,0
+c192,replace,"replace each element, M, with its tens digit",30,0,M045,0,M019,0,0,1,A019,0,0,0,0
+c193,input,"input in ascending order, minus an occurrence of both the smallest and largest elements",30,0,M019,0,M055,0,0,0,A000,0,0,0,0
+c194,reverse,reverse the input; prepend and append the input’s length,29,1,M045,2,M030,2,2,3,A000,0,0,0,0
+c195,element,"element 1, followed by 23, 68, 42, 99, 71, followed by last element",28,3,M045,4,M003,4,4,4,A001,0,0,0,0
+c196,concatenate,"concatenate [17, 38, 82], input, and [1, 55, 27]",41,4,M045,4,M041,4,4,4,A000,0,0,0,0
+c197,replace,replace each element with the number of occurrences of that element,30,1,M045,1,M027,1,1,2,A001,0,0,0,0
+c198,unique,unique elements in descending order,37,0,M019,0,A037,0,1,2,M046,0,0,0,0
+c199,elements,"elements in ascending order, each preceded by its rank",46,1,M019,2,A003,2,2,3,A000,0,0,0,0
+c200,tens,tens digits of the elements in ascending order,27,0,M045,0,M027,0,0,0,A000,0,0,0,0
+c201,elements,"elements > element 1, followed by elements < element 1",12,0,M045,0,M024,0,0,2,A024,0,0,0,0
+c202,the indices,the indices of every even number,15,0,M019,0,M005,0,0,1,A002,0,0,0,0
+c203,the first,"the first M positive multiples of the smallest element, where M is the input’s length",15,1,M045,3,M019,2,3,3,M023,0,0,0,0
+c204,keep,keep only elements followed by 0,10,0,M045,0,M055,0,0,1,A007,0,0,0,0
+c205,product,product of elements divisible by 4,4,2,M019,2,M042,1,1,3,A020,0,0,0,0
+c206,keep,keep only elements whose value is between the first two elements,16,0,M045,0,M019,0,0,0,A000,0,0,0,0
+c207,element-wise,element-wise sum of the input and the reversed input,22,0,M045,0,M027,0,0,0,A000,0,0,0,0
+c208,keep,"keep only the last N elements, where N is the last element",11,0,M045,0,M022,0,0,3,A007,0,0,0,0
+c209,elements,elements in ascending order; insert sum of smallest and largest elements at index 3,26,0,M045,0,A028,0,0,0,A000,0,0,0,0
+c210,unique,"unique elements with last element inserted at index M, where M is element 1",35,0,M045,0,M036,0,0,1,A011,0,0,0,0
+c211,reverse,"reverse input; insert elements 4 and 5 so they are fourth and third from last, respectively",37,0,M045,0,M032,0,0,1,A010,0,0,0,0
+c212,insert,"insert 3 at index 3, 3 times",36,4,M045,4,M019,3,4,4,A000,0,0,0,0
+c213,three,three smallest elements in ascending order,11,2,M019,1,M030,2,1,2,A000,0,0,0,0
+c214,remove,"remove elements 1 and N+1, where N is element 1",25,0,M045,0,A007,0,0,1,A006,0,0,0,0
+c215,replace,"replace element M + 1 with the length of the input, M = element 1; drop element 1",29,0,M019,0,A012,0,0,0,A000,0,0,0,0
+c216,elements,elements in ascending order by tens digits,24,1,M019,0,M045,1,1,2,M002,0,0,0,0
+c217,elements,elements in ascending order by ones digits,25,1,M045,1,M017,1,1,1,A011,0,0,0,0
+c218,keep,keep only elements 2 and following equal to element 1,36,0,M019,0,A010,0,0,1,A007,0,0,0,0
+c219,keep,"keep only every other element, starting from the end of the list",16,0,M045,1,M022,1,1,2,M018,0,0,0,0
+c220,if,"if input length is even, double each element, else triple it",20,2,M019,2,A003,1,2,3,M026,0,0,0,0
+c221,sum,sum of even elements,4,0,M019,0,M040,0,0,1,M017,0,0,0,0
+c222,replace,replace each element with the input length,27,1,M045,3,M047,1,3,3,M045,0,0,0,0
+c223,swap,swap the digits of each element,36,0,M045,0,A010,0,0,1,A019,0,0,0,0
+c224,the last,"the last element, followed by element 1, followed by the second to last element, followed by element 2, and so on",32,1,M019,1,M045,0,0,1,A010,0,0,0,0
+c225,remove,remove first and last two elements,22,0,M045,1,M041,0,1,2,M019,0,0,0,0
+c226,remove,"remove first M and last N elements, M = element 1, N = last element",18,0,M045,0,A028,0,0,0,A000,0,0,0,0
+c227,interleave,interleave input and reversed input; keep only unique elements in order of appearance,30,1,M045,0,M042,0,0,2,M019,0,0,0,0
+c228,replace,replace each element with the number of occurrences of that element so far in the input,24,1,M045,1,A029,1,1,1,A000,0,0,0,0
+c229,keep,"keep only first N elements of the reversed input, N = element 1",17,0,M045,0,M018,0,0,0,A000,0,0,0,0
+c230,count,count by 2 from the smallest element to the largest element,28,1,M045,2,M044,0,2,2,A015,0,0,0,0
+c231,the number,the number of occurrences of each unique element in ascending order,30,1,M045,0,A037,0,0,2,M009,0,0,0,0
+c232,mean,mean value of the input,4,0,M045,0,M045,0,0,0,A000,0,0,0,0
+c233,number,"number of occurrences of each unique element, in order of appearance",18,0,M045,0,M041,0,0,1,A024,0,0,0,0
+c234,repetitions,repetitions in order of first appearance,36,0,M045,0,M019,0,0,1,A015,0,0,0,0
+c235,count,count up and down between elements,43,2,M045,1,M027,1,1,3,M030,0,0,0,0
+c236,even,even elements divided by 2,29,0,M019,0,M043,0,0,0,A000,0,0,0,0
+c237,cumulative,cumulative sum of unique elements,19,0,M019,0,M045,0,0,0,A000,0,0,0,0
+c238,keep,keep only elements that appear exactly once,19,1,M019,1,M027,2,1,2,M027,0,0,0,0
+c239,number,number of repetitions in the input,3,0,M045,0,M019,0,0,2,A005,0,0,0,0
+c240,number,number of elements equal to the input length,3,4,M019,3,M047,4,4,4,A000,0,0,0,0
+c241,number,number of even elements,3,2,M019,1,M028,1,1,2,A000,0,0,0,0
+c242,take,"take the largest unique element, append the second largest unique element, prepend the third largest unique element, append the fourth largest unique element, and so on",35,0,M019,0,A037,0,0,0,A000,0,0,0,0
+c243,number,number of odd elements,3,0,M045,0,A037,1,0,3,M000,0,0,0,0
+c244,number,number of 3s,3,2,M045,2,M030,2,2,3,A026,0,0,0,0
+c245,number,number of times element 1 appears in elements 2 and following,3,2,M045,1,A002,1,1,2,A013,0,0,0,0
+c246,number,number of unique elements,3,2,M045,2,M019,0,2,3,A018,0,0,0,0
+c247,elements,elements before the first 0,14,1,M019,1,A003,1,1,2,A010,0,0,0,0
+c248,elements,elements after the last 0,13,0,M045,0,M042,0,0,1,A030,0,0,0,0
+c249,use,use 0s to delimit sublists; give element 1 of each sublist,10,1,M045,0,A003,1,0,2,A005,0,0,0,0
+c250,use,use 0s to delimit sublists; concatenate reverse of each sublist,28,0,M045,0,A028,0,0,0,A000,0,0,0,0
