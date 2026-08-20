@@ -4,7 +4,7 @@
 # MAX_NEW_TOKENS NUM_SHARDS EXTRA_ARGS IMMEDIATE
 set -uo pipefail
 cd /data/llmc-michal/PoLar
-source /data/llmc-michal/venvs/polar/bin/activate
+source "${VENV_DIR:-/data/llmc-michal/venvs/polar}/bin/activate"
 export HF_HOME=/data/llmc-michal/hf_cache TMPDIR=/data/llmc-michal/tmp
 export PYTHONPATH=/data/llmc-michal/PoLar TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 NGPU=8
@@ -15,6 +15,7 @@ mkdir -p "${OUT_DIR}"
 pids=()
 for ((s=0; s<NUM_SHARDS; s++)); do
     CUDA_VISIBLE_DEVICES=$((s % NGPU)) python compare_programs.py \
+        --model_path "${MODEL_PATH:-deepseek-ai/DeepSeek-R1-Distill-Qwen-7B}" \
         --problems "${PROBLEMS}" --out_dir "${OUT_DIR}" \
         --routes_file "${ROUTES_FILE}" --temperature 0 \
         --max_new_tokens "${MAX_NEW_TOKENS}" ${IMMEDIATE_FLAG} ${LIMIT_ARG} ${EXTRA_ARGS:-} \

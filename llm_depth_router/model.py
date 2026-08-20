@@ -13,6 +13,7 @@ SUPPORTED_MODEL_HINTS = (
     "qwen2.5-3b-instruct",
     "qwen3-8b",
     "deepseek-r1-distill-qwen-7b",
+    "gemma-4",
 )
 
 SUPPORTED_FOR_CAUSAL_LM = {
@@ -20,6 +21,8 @@ SUPPORTED_FOR_CAUSAL_LM = {
     "Qwen2ForCausalLM",
     "Qwen2MoeForCausalLM",
     "Qwen3ForCausalLM",
+    "Gemma4ForCausalLM",
+    "Gemma4ForConditionalGeneration",
 }
 
 
@@ -46,6 +49,8 @@ def _supported_model_key(model_name: str) -> str:
         return "qwen2.5"
     if "qwen3-8b" in name:
         return "qwen3"
+    if "gemma-4" in name or "gemma4" in name:
+        return "gemma4"
     supported = ", ".join(SUPPORTED_MODEL_HINTS)
     raise ValueError(f"Unsupported release model `{model_name}`. Supported model identifiers must include one of: {supported}")
 
@@ -77,6 +82,14 @@ def apply_ulysses_patch(model_name: str) -> None:
             ["Qwen2Model"],
         )
         Qwen2Model.forward = _qwen2_forward_patch
+    elif model_key == "gemma4":
+        from llm_depth_router.patches.gemma4 import _gemma4_forward_patch
+
+        Gemma4TextModel = _import_first_attr(
+            "transformers.models.gemma4.modeling_gemma4",
+            ["Gemma4TextModel"],
+        )
+        Gemma4TextModel.forward = _gemma4_forward_patch
     elif model_key == "llama":
         from llm_depth_router.patches.llama import _llama_forward_patch
 
@@ -89,11 +102,24 @@ def apply_ulysses_patch(model_name: str) -> None:
 
 def get_model(model_name: str, device: str):
     apply_ulysses_patch(model_name)
-    model = AutoModelForCausalLM.from_pretrained(
-        model_name,
-        trust_remote_code=True,
-        torch_dtype="auto",
-    )
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_name,
+            trust_remote_code=True,
+            torch_dtype="auto",
+        )
+    except (ValueError, KeyError):
+        # multimodal checkpoints (e.g. Gemma 4 *-it) register under the
+        # conditional-generation auto-class instead
+        from transformers import AutoModelForImageTextToText
+        model = AutoModelForImageTextToText.from_pretrained(
+            model_name,
+            trust_remote_code=True,
+            torch_dtype="auto",
+        )
+    if _supported_model_key(model_name) == "gemma4":
+        from llm_depth_router.patches.gemma4 import chunk_experts
+        chunk_experts(model)
     model.to(device)
     for p in model.parameters():
         if not p.is_cuda and "cuda" in device:
@@ -119,4 +145,23 @@ def setup_custom_path(model, path):
         raise ValueError(f"Unsupported release model wrapper `{cls_name}` for custom path execution.")
     if not hasattr(model, "model"):
         raise ValueError(f"Model wrapper `{cls_name}` does not expose `.model` for custom path execution.")
-    model.model.custom_path = list(path)
+    target = model.model
+    if not hasattr(target, "layers"):
+        # multimodal wrappers (e.g. Gemma4ForConditionalGeneration) nest the text model
+        for attr in ("language_model", "text_model"):
+            sub = getattr(target, attr, None)
+            if sub is not None and hasattr(sub, "layers"):
+                # harness code sets loop_safe on model.model; mirror it onto the
+                # module whose forward actually reads it
+                if hasattr(model.model, "loop_safe"):
+                    sub.loop_safe = model.model.loop_safe
+                target = sub
+                break
+        else:
+            raise ValueError(f"Could not locate a decoder-layer module under `{cls_name}.model`.")
+    n_layers = len(target.layers)
+    if path and max(path) >= n_layers:
+        raise ValueError(
+            f"custom_path references layer {max(path)} but the model has only "
+            f"{n_layers} layers -- the route pool was built for a different depth.")
+    target.custom_path = list(path)

@@ -140,6 +140,11 @@ def main(argv=None):
                     help="also record the generated text and its token ids. Needed to "
                          "teacher-force a CoT afterwards (branch 3): re-tokenizing decoded "
                          "text can shift token boundaries, and anchor positions must be exact.")
+    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3"],
+                    help="prompt scaffold family: 'r1' = DeepSeek-R1 think-tags "
+                         "(</think> + boxed prefill); 'gemma4' = Gemma-4 channel "
+                         "format (thinking-off template for immediate, "
+                         "enable_thinking + <channel|> forcing for CoT).")
     ap.add_argument("--shard_id", type=int, default=0)
     ap.add_argument("--num_shards", type=int, default=1)
     ap.add_argument("--seed", type=int, default=42)
@@ -157,6 +162,21 @@ def main(argv=None):
 
     import torch
     from llm_depth_router.model import get_model, get_tokenizer, setup_custom_path
+
+    SC_IMM_TEMPLATE_KW = {}
+    if args.scaffold == "gemma4":
+        SC_PREFILL = "The final answer is \\boxed{"
+        SC_COT_FORCE = "\n<channel|>\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {"enable_thinking": True}
+    elif args.scaffold == "qwen3":
+        SC_PREFILL = "The final answer is \\boxed{"
+        SC_COT_FORCE = "\n</think>\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {"enable_thinking": True}
+        SC_IMM_TEMPLATE_KW = {"enable_thinking": False}
+    else:
+        SC_PREFILL = ANSWER_PREFILL
+        SC_COT_FORCE = "\n</think>\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {}
 
     arc_mode = args.task == "arc_mc"
     log = lambda *a: print(*a, flush=True)
@@ -220,7 +240,8 @@ def main(argv=None):
     tok = get_tokenizer(args.model_path)
     model = get_model(args.model_path, device="cuda").eval()
     model.model.loop_safe = True  # enable correct circular execution
-    D = int(model.config.num_hidden_layers)
+    _cfg = model.config
+    D = int(getattr(_cfg, "num_hidden_layers", 0) or _cfg.text_config.num_hidden_layers)
     min_keep = args.min_keep if args.min_keep is not None else math.ceil(0.5 * D)
     if arc_mode:
         import arc_mc
@@ -326,12 +347,14 @@ def main(argv=None):
             instr = q + "\n\nGive the final answer directly within \\boxed{}."
         else:
             instr = q + "\n\nPlease reason step by step, and put your final answer within \\boxed{}."
+        tmpl_kw = SC_IMM_TEMPLATE_KW if (args.immediate or args.no_think) else SC_COT_TEMPLATE_KW
         text = tok.apply_chat_template([{"role": "user", "content": instr}],
-                                       tokenize=False, add_generation_prompt=True)
+                                       tokenize=False, add_generation_prompt=True,
+                                       **tmpl_kw)
         if args.immediate:
-            # Close <think> AND prefill the boxed scaffold: the model's next tokens ARE
-            # the answer (a single-step prediction with no reasoning).
-            text = text + ANSWER_PREFILL
+            # Prefill the boxed scaffold (for r1 this also closes <think>): the
+            # model's next tokens ARE the answer (single-step, no reasoning).
+            text = text + SC_PREFILL
         elif args.no_think:
             # R1-Distill's chat template opens "<think>\n"; close it immediately.
             text = text + "</think>\n\n"
@@ -373,6 +396,11 @@ def main(argv=None):
                 f"greedy_match={greedy_match}")
             continue
         gk = dict(max_new_tokens=args.max_new_tokens, pad_token_id=tok.pad_token_id)
+        if args.scaffold == "gemma4" and path != list(range(D)):
+            # Hybrid sliding/global cache layers are preallocated per ORIGINAL layer
+            # index in transformers 5.x; loop-safe position remapping overruns and
+            # type-mismatches them. Cache-free execution is exact under the patch.
+            gk["use_cache"] = False
         if args.temperature and args.temperature > 0:
             gk.update(do_sample=True, temperature=args.temperature, top_p=args.top_p)
         else:
@@ -389,7 +417,7 @@ def main(argv=None):
         n_forced = 0
         cot_ev = None
         if args.cot_gold_evidence:
-            force = "\n</think>\n\nThe final answer is \\boxed{"
+            force = SC_COT_FORCE
             gids = tok.encode(str(gt).strip() + "}", add_special_tokens=False)
             suf = tok(force, return_tensors="pt", add_special_tokens=False).input_ids.to(model.device)
             gt_t = torch.tensor([gids], device=model.device)
@@ -402,7 +430,7 @@ def main(argv=None):
             cot_ev = {"p_gold": round(math.exp(s3 / len(gids)), 6),
                       "gold_logprob_sum": round(s3, 6), "gold_ntok": len(gids)}
         if args.exact_match and not args.immediate and "\\boxed{" not in resp:
-            force = "\n</think>\n\nThe final answer is \\boxed{"
+            force = SC_COT_FORCE
             suf = tok(force, return_tensors="pt", add_special_tokens=False).input_ids.to(model.device)
             ids2 = torch.cat([out[0].unsqueeze(0), suf], dim=1)
             with torch.no_grad():
@@ -454,7 +482,7 @@ def main(argv=None):
                     p0 = int(inputs.input_ids.shape[1])
                     n_span = int(span.shape[0])
                 else:
-                    force_c = "\n</think>\n\nThe final answer is \\boxed{"
+                    force_c = SC_COT_FORCE
                     own = tok.encode(str(ans).strip() + "}", add_special_tokens=False)
                     sufc = tok(force_c, return_tensors="pt",
                                add_special_tokens=False).input_ids.to(model.device)
