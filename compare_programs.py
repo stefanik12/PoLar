@@ -77,6 +77,10 @@ def main(argv=None):
                          "no reasoning. Pair with a tiny --max_new_tokens (e.g. 16).")
     ap.add_argument("--temperature", type=float, default=0.6)
     ap.add_argument("--top_p", type=float, default=0.95)
+    ap.add_argument("--top_k", type=int, default=None,
+                    help="sampling top_k (model cards: Qwen3 recommends 20)")
+    ap.add_argument("--min_p", type=float, default=None,
+                    help="sampling min_p (model cards: Qwen3 recommends 0)")
     ap.add_argument("--p_skip", type=float, default=0.15)
     ap.add_argument("--p_loop", type=float, default=0.15)
     ap.add_argument("--min_keep", type=int, default=None, help="min distinct kept layers (default ceil(0.5 D))")
@@ -403,6 +407,10 @@ def main(argv=None):
             gk["use_cache"] = False
         if args.temperature and args.temperature > 0:
             gk.update(do_sample=True, temperature=args.temperature, top_p=args.top_p)
+            if args.top_k is not None:
+                gk["top_k"] = args.top_k
+            if args.min_p is not None:
+                gk["min_p"] = args.min_p
         else:
             gk.update(do_sample=False)
         with torch.no_grad():
@@ -446,8 +454,25 @@ def main(argv=None):
             if args.immediate:
                 raw = resp.split("}")[0] if "}" in resp else resp
             else:
-                m = re.findall(r"\\boxed\{([^{}]*)\}", resp)
-                raw = m[-1] if m else ""
+                # Balanced-brace extraction: the flat regex missed nested content
+                # like \boxed{\text{...}}, silently scoring those rows as empty.
+                raw = ""
+                i = resp.rfind("\\boxed{")
+                while i != -1 and not raw:
+                    depth, buf = 1, []
+                    for ch in resp[i + 7:]:
+                        if ch == "{":
+                            depth += 1
+                        elif ch == "}":
+                            depth -= 1
+                            if depth == 0:
+                                raw = "".join(buf)
+                                break
+                        buf.append(ch)
+                    i = resp.rfind("\\boxed{", 0, i)
+                m_text = re.fullmatch(r"\\text\{(.*)\}", raw.strip(), re.S)
+                if m_text:
+                    raw = m_text.group(1)
             ans = " ".join(raw.strip().split())
             ok = bool(ans) and "".join(raw.split()) == "".join(str(gt).split())
         else:
