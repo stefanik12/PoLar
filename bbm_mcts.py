@@ -13,7 +13,10 @@ import argparse, json, math, random, sys
 
 from generate_mcts import MCTS
 
-ANSWER_PREFILL = "</think>\n\nThe final answer is \\boxed{"
+SCAFFOLDS = {  # (prefill, chat-template kwargs) per model family
+    "r1": ("</think>\n\nThe final answer is \\boxed{", {}),
+    "qwen3": ("The final answer is \\boxed{", {"enable_thinking": False}),
+}
 
 
 def main(argv=None):
@@ -33,6 +36,7 @@ def main(argv=None):
     ap.add_argument("--max_r", type=int, default=2)
     ap.add_argument("--explore_eps", type=float, default=0.2)
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--scaffold", default="r1", choices=list(SCAFFOLDS))
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
@@ -54,8 +58,9 @@ def main(argv=None):
     pre = []
     for it in items:
         instr = it["question"] + "\n\nGive the final answer directly."
+        prefill, tkw = SCAFFOLDS[args.scaffold]
         text = tok.apply_chat_template([{"role": "user", "content": instr}],
-                                       tokenize=False, add_generation_prompt=True) + ANSWER_PREFILL
+                                       tokenize=False, add_generation_prompt=True, **tkw) + prefill
         pids = tok([text], return_tensors="pt").input_ids
         gids = tok.encode(str(it["answer"]).strip() + "}", add_special_tokens=False)
         ids = torch.cat([pids, torch.tensor([gids])], dim=1).to(model.device)
