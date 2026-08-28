@@ -135,6 +135,10 @@ class AnswerChecker:
 # ----------------------------------------------------------------------------
 
 ANSWER_PREFILL = "</think>\n\nThe final answer is \\boxed{"  # forces an immediate boxed answer
+PM_SCAFFOLDS = {  # immediate-mode (prefill, chat-template kwargs) per model family
+    "r1": (ANSWER_PREFILL, {}),
+    "qwen3": ("The final answer is \\boxed{", {"enable_thinking": False}),
+}
 
 
 class PathModel:
@@ -142,7 +146,7 @@ class PathModel:
 
     def __init__(self, model_path: str, device: str = "cuda", max_new_tokens: int = 32768,
                  temperature: float = 0.6, top_p: float = 0.95, immediate: bool = False,
-                 choice_letters: Optional[str] = None):
+                 choice_letters: Optional[str] = None, scaffold="r1"):
         import torch
         from llm_depth_router.model import get_model, get_tokenizer
 
@@ -178,13 +182,15 @@ class PathModel:
                 + "\n\nPlease reason step by step, and put your final answer within \\boxed{}."
             )
         messages = [{"role": "user", "content": instruction}]
+        prefill, tkw = PM_SCAFFOLDS.get(getattr(self, "scaffold", "r1"), PM_SCAFFOLDS["r1"])
+        kw = dict(tkw) if self.immediate else {}
         text = self.tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
+            messages, tokenize=False, add_generation_prompt=True, **kw
         )
         if self.immediate:
             # Close <think> and prefill the boxed scaffold: the model's next tokens
             # ARE the answer (single-step direct-response prediction, no reasoning).
-            text = text + ANSWER_PREFILL
+            text = text + prefill
         return self.tokenizer([text], return_tensors="pt").to(self.model.device)
 
     def generate(self, question: str, path: List[int]) -> str:

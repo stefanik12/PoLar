@@ -264,7 +264,8 @@ def main(argv=None):
                 instr = question + "\n\nGive the final answer directly."
                 text = self.tokenizer.apply_chat_template(
                     [{"role": "user", "content": instr}],
-                    tokenize=False, add_generation_prompt=True) + ANSWER_PREFILL
+                    tokenize=False, add_generation_prompt=True,
+                    **SC_IMM_TEMPLATE_KW) + SC_PREFILL
                 return self.tokenizer([text], return_tensors="pt").to(self.model.device)
 
         pm = _PM()
