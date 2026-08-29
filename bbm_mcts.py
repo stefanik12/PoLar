@@ -92,6 +92,13 @@ def main(argv=None):
             ids = torch.cat([pids, torch.tensor([gids])], dim=1).to(model.device)
             pre.append(("imm", ids, len(gids), int(pids.shape[1])))
 
+    mc_letter_ids = None
+    if all(str(it.get("answer", "")).strip().upper() in list("ABCD") for it in items):
+        ltoks = [tok.encode(L, add_special_tokens=False) for L in "ABCD"]
+        if all(len(x) >= 1 for x in ltoks):
+            mc_letter_ids = [x[0] for x in ltoks]
+            print(f"[mc-evidence] letter-normalized channel, ids={mc_letter_ids}", flush=True)
+
     def evaluate(path):
         setup_custom_path(model, list(path))
         pgs = []
@@ -101,9 +108,19 @@ def main(argv=None):
                     _, ids, ng, plen = rec
                     out = model(input_ids=ids, attention_mask=torch.ones_like(ids),
                                 use_cache=False)
-                    lp = torch.log_softmax(out.logits[0, plen - 1: plen - 1 + ng].float(), -1)
-                    s = float(lp.gather(1, ids[0, plen:].unsqueeze(1)).squeeze(1).sum())
-                    pgs.append(math.exp(s / ng))
+                    if mc_letter_ids is not None and ng <= 2:
+                        # MC item: probability normalized over the option letters
+                        # (the forced-choice channel; absolute vocab probability is
+                        # style-sensitive across model families)
+                        row = out.logits[0, plen - 1].float()
+                        sub = torch.log_softmax(row[mc_letter_ids], -1)
+                        gold_tok = int(ids[0, plen])
+                        gi = mc_letter_ids.index(gold_tok) if gold_tok in mc_letter_ids else None
+                        pgs.append(math.exp(float(sub[gi])) if gi is not None else 0.0)
+                    else:
+                        lp = torch.log_softmax(out.logits[0, plen - 1: plen - 1 + ng].float(), -1)
+                        s = float(lp.gather(1, ids[0, plen:].unsqueeze(1)).squeeze(1).sum())
+                        pgs.append(math.exp(s / ng))
                 else:
                     _, pids, gids, fids = rec
                     ids0 = pids.to(model.device)

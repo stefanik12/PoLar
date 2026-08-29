@@ -14,6 +14,7 @@ SUPPORTED_MODEL_HINTS = (
     "qwen3-8b",
     "deepseek-r1-distill-qwen-7b",
     "gemma-4",
+    "qwen3.5",
 )
 
 SUPPORTED_FOR_CAUSAL_LM = {
@@ -23,6 +24,8 @@ SUPPORTED_FOR_CAUSAL_LM = {
     "Qwen3ForCausalLM",
     "Gemma4ForCausalLM",
     "Gemma4ForConditionalGeneration",
+    "Qwen3_5ForCausalLM",
+    "Qwen3_5ForConditionalGeneration",
 }
 
 
@@ -51,6 +54,8 @@ def _supported_model_key(model_name: str) -> str:
         return "qwen3"
     if "gemma-4" in name or "gemma4" in name:
         return "gemma4"
+    if "qwen3.5" in name or "qwen3_5" in name or "qwen3-5" in name:
+        return "qwen3_5"
     supported = ", ".join(SUPPORTED_MODEL_HINTS)
     raise ValueError(f"Unsupported release model `{model_name}`. Supported model identifiers must include one of: {supported}")
 
@@ -82,6 +87,14 @@ def apply_ulysses_patch(model_name: str) -> None:
             ["Qwen2Model"],
         )
         Qwen2Model.forward = _qwen2_forward_patch
+    elif model_key == "qwen3_5":
+        from llm_depth_router.patches.qwen3_5 import _qwen3_5_forward_patch
+
+        Qwen3_5TextModel = _import_first_attr(
+            "transformers.models.qwen3_5.modeling_qwen3_5",
+            ["Qwen3_5TextModel"],
+        )
+        Qwen3_5TextModel.forward = _qwen3_5_forward_patch
     elif model_key == "gemma4":
         from llm_depth_router.patches.gemma4 import _gemma4_forward_patch
 

@@ -209,7 +209,7 @@ def main(argv=None):
                     rmap = {str(k): v for k, v in json.load(open(args.route_map)).items()}
                     args._rmap = rmap
                     args._ridx = {str(r.get("id", j)): j for j, r in enumerate(routes)}
-                mkey = str(p.get("pid", pid))
+                mkey = str(p.get("pid", p.get("task_id", pid)))
                 if mkey in rmap and rmap[mkey] in args._ridx:
                     work.append((i, pid, q, gt, "route", args._ridx[rmap[mkey]]))
             else:
@@ -268,6 +268,11 @@ def main(argv=None):
                     **SC_IMM_TEMPLATE_KW) + SC_PREFILL
                 return self.tokenizer([text], return_tensors="pt").to(self.model.device)
 
+        if args.arc_cot and args.temperature and args.temperature > 0:
+            gkw = dict(do_sample=True, temperature=args.temperature, top_p=args.top_p)
+            if args.top_k is not None: gkw["top_k"] = args.top_k
+            if args.min_p is not None: gkw["min_p"] = args.min_p
+            arc_mc.COT_GEN_KW = gkw
         pm = _PM()
         letter_ids = arc_mc.letter_token_ids(tok, args.choice_letters)
         ev = None
