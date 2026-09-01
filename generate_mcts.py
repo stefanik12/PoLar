@@ -138,6 +138,7 @@ ANSWER_PREFILL = "</think>\n\nThe final answer is \\boxed{"  # forces an immedia
 PM_SCAFFOLDS = {  # immediate-mode (prefill, chat-template kwargs) per model family
     "r1": (ANSWER_PREFILL, {}),
     "qwen3": ("The final answer is \\boxed{", {"enable_thinking": False}),
+    "qwen3_5": ("The final answer is \\boxed{", {"enable_thinking": False}),
 }
 
 
@@ -160,6 +161,7 @@ class PathModel:
         # Forced-choice mode: answer by argmax over these option letters in a single
         # forward pass (see arc_mc.choose_letter) instead of decoding tokens.
         self.choice_letters = choice_letters or None
+        self.scaffold = scaffold
 
         self.tokenizer = get_tokenizer(model_path)
         self.model = get_model(model_path, device=device)
@@ -605,6 +607,9 @@ def build_argparser() -> argparse.ArgumentParser:
                     help="how many stored option-order variants must ALL be answered "
                          "correctly for a program to count as correct (1 = no "
                          "consistency requirement; guessing then passes at 1/n_options)")
+    ap.add_argument("--scaffold", default="r1", choices=list(PM_SCAFFOLDS),
+                    help="immediate-mode prompt scaffold family; must match the model "
+                         "(r1 closes <think>, qwen3/qwen3_5 disable thinking).")
     ap.add_argument("--immediate", action="store_true",
                     help="Direct-response prediction: close <think> and prefill the boxed "
                          "scaffold so the model answers in a single step. Pair with a small "
@@ -645,7 +650,8 @@ def main(argv=None):
     pm = PathModel(args.model_path, device=args.device, max_new_tokens=args.max_new_tokens,
                    temperature=args.temperature, top_p=args.top_p,
                    immediate=args.immediate or arc_mode,
-                   choice_letters=args.choice_letters if arc_mode else None)
+                   choice_letters=args.choice_letters if arc_mode else None,
+                   scaffold=args.scaffold)
     if arc_mode:
         import arc_mc
         checker = arc_mc.MCChecker()

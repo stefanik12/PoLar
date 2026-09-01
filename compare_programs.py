@@ -406,7 +406,8 @@ def main(argv=None):
                 f"greedy_match={greedy_match}")
             continue
         gk = dict(max_new_tokens=args.max_new_tokens, pad_token_id=tok.pad_token_id)
-        if args.scaffold == "gemma4" and path != list(range(D)):
+        if (args.scaffold == "gemma4" or getattr(_cfg, "model_type", "")
+                in ("qwen3_5", "qwen3_5_text")) and path != list(range(D)):
             # Hybrid sliding/global cache layers are preallocated per ORIGINAL layer
             # index in transformers 5.x; loop-safe position remapping overruns and
             # type-mismatches them. Cache-free execution is exact under the patch.
