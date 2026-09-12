@@ -1,4 +1,5 @@
 import importlib
+import os
 from typing import List
 
 import torch
@@ -15,6 +16,7 @@ SUPPORTED_MODEL_HINTS = (
     "deepseek-r1-distill-qwen-7b",
     "gemma-4",
     "qwen3.5",
+    "ministral-3",
 )
 
 SUPPORTED_FOR_CAUSAL_LM = {
@@ -26,6 +28,9 @@ SUPPORTED_FOR_CAUSAL_LM = {
     "Gemma4ForConditionalGeneration",
     "Qwen3_5ForCausalLM",
     "Qwen3_5ForConditionalGeneration",
+    "Mistral3ForConditionalGeneration",
+    "Ministral3ForConditionalGeneration",
+    "Mistral3ForCausalLM",
 }
 
 
@@ -56,6 +61,8 @@ def _supported_model_key(model_name: str) -> str:
         return "gemma4"
     if "qwen3.5" in name or "qwen3_5" in name or "qwen3-5" in name:
         return "qwen3_5"
+    if "ministral" in name or "mistral-3" in name or "mistral3" in name:
+        return "ministral3"
     supported = ", ".join(SUPPORTED_MODEL_HINTS)
     raise ValueError(f"Unsupported release model `{model_name}`. Supported model identifiers must include one of: {supported}")
 
@@ -87,6 +94,11 @@ def apply_ulysses_patch(model_name: str) -> None:
             ["Qwen2Model"],
         )
         Qwen2Model.forward = _qwen2_forward_patch
+    elif model_key == "ministral3":
+        # Ministral-3 ships a multimodal wrapper whose inner `.model` is a
+        # container (no embed_tokens); the real text stack class is resolved and
+        # patched at load time in get_model() instead.
+        pass
     elif model_key == "qwen3_5":
         from llm_depth_router.patches.qwen3_5 import _qwen3_5_forward_patch
 
@@ -113,26 +125,48 @@ def apply_ulysses_patch(model_name: str) -> None:
         LlamaModel.forward = _llama_forward_patch
 
 
+
+def _resolve_text_stack(model):
+    """Return the submodule that actually runs the decoder layers."""
+    cand = getattr(model, "model", model)
+    if hasattr(cand, "layers") and hasattr(cand, "embed_tokens"):
+        return cand
+    for attr in ("language_model", "text_model"):
+        sub = getattr(cand, attr, None)
+        if sub is not None and hasattr(sub, "layers") and hasattr(sub, "embed_tokens"):
+            return sub
+    for mod in model.modules():
+        if hasattr(mod, "layers") and hasattr(mod, "embed_tokens") and hasattr(mod, "norm"):
+            return mod
+    raise ValueError("could not locate the decoder-layer stack")
+
+
 def get_model(model_name: str, device: str):
     apply_ulysses_patch(model_name)
+    # POLAR_DEVICE_MAP=auto shards weights across visible GPUs via accelerate
+    # (needed for checkpoints larger than one card, e.g. Gemma-4-31B on A100-40G);
+    # placement then belongs to the dispatch hooks, so .to(device) must be skipped.
+    _dmap = os.environ.get("POLAR_DEVICE_MAP") or None
+    _kw = dict(trust_remote_code=True, torch_dtype="auto")
+    if _dmap:
+        _kw["device_map"] = _dmap
     try:
-        model = AutoModelForCausalLM.from_pretrained(
-            model_name,
-            trust_remote_code=True,
-            torch_dtype="auto",
-        )
+        model = AutoModelForCausalLM.from_pretrained(model_name, **_kw)
     except (ValueError, KeyError):
         # multimodal checkpoints (e.g. Gemma 4 *-it) register under the
         # conditional-generation auto-class instead
         from transformers import AutoModelForImageTextToText
-        model = AutoModelForImageTextToText.from_pretrained(
-            model_name,
-            trust_remote_code=True,
-            torch_dtype="auto",
-        )
+        model = AutoModelForImageTextToText.from_pretrained(model_name, **_kw)
+    if _supported_model_key(model_name) == "ministral3":
+        from llm_depth_router.patches.ministral3 import _ministral3_forward_patch
+        _ts = _resolve_text_stack(model)
+        type(_ts).forward = _ministral3_forward_patch
+        print(f"[ministral3] custom-path patch on {type(_ts).__name__}", flush=True)
     if _supported_model_key(model_name) == "gemma4":
         from llm_depth_router.patches.gemma4 import chunk_experts
         chunk_experts(model)
+    if _dmap:
+        return model
     model.to(device)
     for p in model.parameters():
         if not p.is_cuda and "cuda" in device:
@@ -159,6 +193,14 @@ def setup_custom_path(model, path):
     if not hasattr(model, "model"):
         raise ValueError(f"Model wrapper `{cls_name}` does not expose `.model` for custom path execution.")
     target = model.model
+    if not (hasattr(target, "layers") and hasattr(target, "embed_tokens")):
+        try:
+            ts = _resolve_text_stack(model)
+            if hasattr(model.model, "loop_safe"):
+                ts.loop_safe = model.model.loop_safe
+            target = ts
+        except ValueError:
+            pass
     if not hasattr(target, "layers"):
         # multimodal wrappers (e.g. Gemma4ForConditionalGeneration) nest the text model
         for attr in ("language_model", "text_model"):

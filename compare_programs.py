@@ -144,7 +144,12 @@ def main(argv=None):
                     help="also record the generated text and its token ids. Needed to "
                          "teacher-force a CoT afterwards (branch 3): re-tokenizing decoded "
                          "text can shift token boundaries, and anchor positions must be exact.")
-    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3"],
+    ap.add_argument("--system_prompt", default=None,
+                    help="prepend a system message to every chat prompt. For models whose "
+                         "chat template injects reasoning instructions only when no system "
+                         "prompt is present (e.g. Ministral-3-Reasoning), this is the "
+                         "supported way to request a direct answer.")
+    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3", "ministral3", "ministral3_sys"],
                     help="prompt scaffold family: 'r1' = DeepSeek-R1 think-tags "
                          "(</think> + boxed prefill); 'gemma4' = Gemma-4 channel "
                          "format (thinking-off template for immediate, "
@@ -172,6 +177,16 @@ def main(argv=None):
         SC_PREFILL = "The final answer is \\boxed{"
         SC_COT_FORCE = "\n<channel|>\n\nThe final answer is \\boxed{"
         SC_COT_TEMPLATE_KW = {"enable_thinking": True}
+    elif args.scaffold == "ministral3_sys":
+        SC_PREFILL = "The final answer is \\boxed{"
+        SC_COT_FORCE = "[/THINK]\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {}
+    elif args.scaffold == "ministral3":
+        # Ministral-3-Reasoning thinks inside [THINK]...[/THINK]; an EMPTY thought
+        # block is the exact analogue of R1's "</think>" immediate scaffold.
+        SC_PREFILL = "[THINK][/THINK]The final answer is \\boxed{"
+        SC_COT_FORCE = "[/THINK]\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {}
     elif args.scaffold == "qwen3":
         SC_PREFILL = "The final answer is \\boxed{"
         SC_COT_FORCE = "\n</think>\n\nThe final answer is \\boxed{"
@@ -262,8 +277,10 @@ def main(argv=None):
 
             def _build_inputs(self, question):
                 instr = question + "\n\nGive the final answer directly."
+                msgs = ([{"role": "system", "content": args.system_prompt}]
+                        if args.system_prompt else []) + [{"role": "user", "content": instr}]
                 text = self.tokenizer.apply_chat_template(
-                    [{"role": "user", "content": instr}],
+                    msgs,
                     tokenize=False, add_generation_prompt=True,
                     **SC_IMM_TEMPLATE_KW) + SC_PREFILL
                 return self.tokenizer([text], return_tensors="pt").to(self.model.device)
@@ -358,7 +375,9 @@ def main(argv=None):
         else:
             instr = q + "\n\nPlease reason step by step, and put your final answer within \\boxed{}."
         tmpl_kw = SC_IMM_TEMPLATE_KW if (args.immediate or args.no_think) else SC_COT_TEMPLATE_KW
-        text = tok.apply_chat_template([{"role": "user", "content": instr}],
+        _msgs = ([{"role": "system", "content": args.system_prompt}]
+                 if args.system_prompt else []) + [{"role": "user", "content": instr}]
+        text = tok.apply_chat_template(_msgs,
                                        tokenize=False, add_generation_prompt=True,
                                        **tmpl_kw)
         if args.immediate:
@@ -406,8 +425,9 @@ def main(argv=None):
                 f"greedy_match={greedy_match}")
             continue
         gk = dict(max_new_tokens=args.max_new_tokens, pad_token_id=tok.pad_token_id)
-        if (args.scaffold == "gemma4" or getattr(_cfg, "model_type", "")
-                in ("qwen3_5", "qwen3_5_text")) and path != list(range(D)):
+        if (args.scaffold in ("gemma4", "ministral3", "ministral3_sys")
+                or getattr(_cfg, "model_type", "")
+                in ("qwen3_5", "qwen3_5_text", "mistral3", "ministral3")) and path != list(range(D)):
             # Hybrid sliding/global cache layers are preallocated per ORIGINAL layer
             # index in transformers 5.x; loop-safe position remapping overruns and
             # type-mismatches them. Cache-free execution is exact under the patch.
@@ -522,11 +542,26 @@ def main(argv=None):
                     ids_c = torch.cat([out[0].unsqueeze(0), sufc, own_t], dim=1)
                     p0 = int(ids_c.shape[1]) - len(own)
                     n_span = len(own)
+                _ltk = getattr(args, "_ltk_ok", None)
+                if _ltk is None:
+                    import inspect
+                    try:
+                        _ltk = "logits_to_keep" in inspect.signature(model.forward).parameters
+                    except (ValueError, TypeError):
+                        _ltk = False
+                    args._ltk_ok = _ltk
+                kw_c = dict(input_ids=ids_c, attention_mask=torch.ones_like(ids_c),
+                            use_cache=False)
+                if _ltk:
+                    # only materialize logits from the scored span onward: on a 262k-vocab
+                    # model a 10k-token all-position logits tensor is ~5GiB and OOMs the
+                    # lm_head GPU under device_map sharding
+                    kw_c["logits_to_keep"] = int(ids_c.shape[1] - (p0 - 1))
                 with torch.no_grad():
-                    oc = model(input_ids=ids_c, attention_mask=torch.ones_like(ids_c),
-                               use_cache=False)
+                    oc = model(**kw_c)
+                _off = 0 if _ltk else p0 - 1
                 lpc = torch.log_softmax(
-                    oc.logits[0, p0 - 1: p0 - 1 + n_span].float(), dim=-1)
+                    oc.logits[0, _off: _off + n_span].float(), dim=-1)
                 tgt = ids_c[0, p0: p0 + n_span]
                 sc = float(lpc.gather(1, tgt.unsqueeze(1)).squeeze(1).sum())
                 rec.update(ans_logprob_sum=round(sc, 6), ans_ntok=n_span,

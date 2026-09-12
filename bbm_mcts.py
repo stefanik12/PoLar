@@ -16,6 +16,9 @@ from generate_mcts import MCTS
 SCAFFOLDS = {  # (prefill, chat-template kwargs) per model family
     "r1": ("</think>\n\nThe final answer is \\boxed{", {}),
     "qwen3": ("The final answer is \\boxed{", {"enable_thinking": False}),
+    "gemma4": ("The final answer is \\boxed{", {}),
+    "ministral3": ("[THINK][/THINK]The final answer is \\boxed{", {}),
+    "ministral3_sys": ("The final answer is \\boxed{", {}),
 }
 
 
@@ -41,6 +44,9 @@ def main(argv=None):
                     help="reward = gold logprob at the answer position AFTER budget-forced "
                          "reasoning under the route (greedy, --cot_budget tokens)")
     ap.add_argument("--cot_budget", type=int, default=512)
+    ap.add_argument("--system_prompt", default=None,
+                    help="prepend a system message (Ministral-3-Reasoning: suppresses the "
+                         "template's default thinking instructions)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
@@ -66,7 +72,8 @@ def main(argv=None):
     tok = get_tokenizer(args.model_path)
     model = get_model(args.model_path, device="cuda").eval()
     model.model.loop_safe = True
-    D = int(model.config.num_hidden_layers)
+    _cfg = model.config
+    D = int(getattr(_cfg, "num_hidden_layers", 0) or _cfg.text_config.num_hidden_layers)
 
     COT_FORCE = "\n</think>\n\nThe final answer is \\boxed{"
     pre = []
