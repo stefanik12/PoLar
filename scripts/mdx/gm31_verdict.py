@@ -1,7 +1,7 @@
 """gm31 MMLU verdict: direct / CoT / fitted PP / soft vote / confSwitch (port of min3_verdict)."""
 import json, glob, os
 from collections import defaultdict
-O = os.path.expanduser("~/polar_out")
+O = os.environ.get("GM31_OUT") or os.path.expanduser("~/polar_out")
 DEPTH = 60
 def qn(s): return " ".join(str(s or "").split()).strip().strip("'\"[]").rstrip(".").lower()
 def rows(d):

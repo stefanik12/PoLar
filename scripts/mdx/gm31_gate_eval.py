@@ -8,7 +8,7 @@ before 300-rollout MCTS burns two nodes for a day.
 import glob, json, os, statistics, sys
 from collections import defaultdict
 
-O = os.path.expanduser("~/polar_out")
+O = os.environ.get("GM31_OUT") or os.path.expanduser("~/polar_out")
 
 def rows(d):
     out = {}
