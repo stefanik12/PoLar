@@ -149,7 +149,7 @@ def main(argv=None):
                          "chat template injects reasoning instructions only when no system "
                          "prompt is present (e.g. Ministral-3-Reasoning), this is the "
                          "supported way to request a direct answer.")
-    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3", "ministral3", "ministral3_sys"],
+    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3", "ministral3", "ministral3_sys", "plain"],
                     help="prompt scaffold family: 'r1' = DeepSeek-R1 think-tags "
                          "(</think> + boxed prefill); 'gemma4' = Gemma-4 channel "
                          "format (thinking-off template for immediate, "
@@ -173,7 +173,11 @@ def main(argv=None):
     from llm_depth_router.model import get_model, get_tokenizer, setup_custom_path
 
     SC_IMM_TEMPLATE_KW = {}
-    if args.scaffold == "gemma4":
+    if args.scaffold == "plain":
+        SC_PREFILL = "The final answer is \\boxed{"
+        SC_COT_FORCE = "\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {}
+    elif args.scaffold == "gemma4":
         SC_PREFILL = "The final answer is \\boxed{"
         SC_COT_FORCE = "\n<channel|>\n\nThe final answer is \\boxed{"
         SC_COT_TEMPLATE_KW = {"enable_thinking": True}
@@ -427,7 +431,7 @@ def main(argv=None):
         gk = dict(max_new_tokens=args.max_new_tokens, pad_token_id=tok.pad_token_id)
         if (args.scaffold in ("gemma4", "ministral3", "ministral3_sys")
                 or getattr(_cfg, "model_type", "")
-                in ("qwen3_5", "qwen3_5_text", "mistral3", "ministral3")) and path != list(range(D)):
+                in ("qwen3_5", "qwen3_5_text", "mistral3", "ministral3", "llama")) and path != list(range(D)):
             # Hybrid sliding/global cache layers are preallocated per ORIGINAL layer
             # index in transformers 5.x; loop-safe position remapping overruns and
             # type-mismatches them. Cache-free execution is exact under the patch.

@@ -117,7 +117,13 @@ def _gemma4_forward_patch(
     )
 
 
-def chunk_experts(model, chunk=64):
+def chunk_experts(model, chunk=None):
+    if chunk is None:
+        import os
+        chunk = int(os.environ.get("POLAR_EXPERT_CHUNK", "64") or 0)
+    if chunk <= 0:
+        print("[gemma4] expert chunking DISABLED via POLAR_EXPERT_CHUNK", flush=True)
+        return
     """Bind a token-chunked wrapper onto every Gemma4TextExperts INSTANCE.
 
     transformers 5.x replaces the experts forward with an integration kernel

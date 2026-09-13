@@ -45,7 +45,7 @@ def _import_first_attr(module_path: str, candidates: List[str]):
 
 def _supported_model_key(model_name: str) -> str:
     name = str(model_name or "").lower()
-    if "llama-3.2-3b-instruct" in name:
+    if "llama-3" in name:
         return "llama"
     if ("qwen1.5" in name or "qwen1_5" in name) and "moe-a2.7b" in name and "chat" in name:
         return "qwen1.5-moe"
