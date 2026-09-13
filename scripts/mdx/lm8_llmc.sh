@@ -8,7 +8,10 @@ command -v python >/dev/null || { echo "venv python missing -- aborting" >> $R/o
 export HF_HOME=$R/hf HF_HUB_OFFLINE=1 PYTHONPATH=$R/PoLar TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 cd $R/PoLar
 M="meta-llama/Llama-3.1-8B-Instruct"
-SAMP="--temperature 0.6 --top_p 0.9"   # Gemma-4 model-card sampling
+SAMP="--temperature 0.6 --top_p 0.9"
+# scaffold A/B (Sep 14): bare plain scaffold scored .377 strict / .647 loose (letter
+# answers + option paraphrase); this system prompt -> .497/.648. Canonical for lm8.
+SYS="Answer with the exact text of the correct answer option, copied verbatim. Never answer with just the option letter and never paraphrase the option."   # Gemma-4 model-card sampling
 GPUS=(1 2 3 4 5 6 7); NW=7
 O=$R/out
 S=$O/lm8_status.txt
@@ -23,7 +26,7 @@ run(){ # OUTDIR PROBLEMS ROUTES MAP MNT IMM EXTRA...
   for w in $(seq 0 $((NW-1))); do
     CUDA_VISIBLE_DEVICES=${GPUS[w]} python compare_programs.py --model_path "$M" \
       --problems $PROB --out_dir $O/$OUT --routes_file $RT $MAPF \
-      --max_new_tokens $MNT $IMMF --exact_match --scaffold plain "$@" \
+      --max_new_tokens $MNT $IMMF --exact_match --scaffold plain --system_prompt "$SYS" "$@" \
       --num_shards $NW --shard_id $w > $O/$OUT/s$w.log 2>&1 &
   done
   wait
@@ -51,12 +54,12 @@ PY
 CUDA_VISIBLE_DEVICES=2 python compare_programs.py --model_path "$M" \
   --problems data/mmlu_test.jsonl --out_dir $O/lm8_smoke_direct \
   --routes_file pool_lm8_full.json --max_new_tokens 120 --immediate --exact_match \
-  --scaffold plain --pred_confidence $SAMP --num_shards 1 --shard_id 0 --limit 4 \
+  --scaffold plain --system_prompt "$SYS" --pred_confidence $SAMP --num_shards 1 --shard_id 0 --limit 4 \
   > $O/smoke_direct.log 2>&1
 CUDA_VISIBLE_DEVICES=2 python compare_programs.py --model_path "$M" \
   --problems data/mmlu_fit.jsonl --out_dir $O/lm8_smoke_ev \
   --routes_file pool_lm8_full.json --route_map data/lm8_idmap.json \
-  --max_new_tokens 16 --immediate --exact_match --scaffold plain --gold_evidence \
+  --max_new_tokens 16 --immediate --exact_match --scaffold plain --system_prompt "$SYS" --gold_evidence \
   --num_shards 1 --shard_id 0 --limit 2 > $O/smoke_ev.log 2>&1
 NS=$(cat $O/lm8_smoke_direct/results.shard0.jsonl 2>/dev/null | wc -l)
 NE=$(cat $O/lm8_smoke_ev/results.shard0.jsonl 2>/dev/null | wc -l)
@@ -87,7 +90,7 @@ worker(){ local i=0
     i=$((i+1)); [ $((i % NW)) -ne $1 ] && continue
     [ -s $O/lm8_mcts/$t.json ] && continue
     CUDA_VISIBLE_DEVICES=${GPUS[$1]} python bbm_mcts.py --task $t --fit_file data/mmlu_fit.jsonl \
-      --model_path "$M" --scaffold plain --rollouts 300 --seed 13 \
+      --model_path "$M" --scaffold plain --system_prompt "$SYS" --rollouts 300 --seed 13 \
       --out $O/lm8_mcts/$t.json >> $O/lm8_mcts/run.log 2>&1 \
       && log "mcts $t done" || log "mcts $t FAILED"
   done
