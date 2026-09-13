@@ -58,9 +58,13 @@ if cands[0]:
         return max(votes, key=votes.get) == qn(cands[0][i].get("gt"))
     res["softVote10"] = score(softvote)
 def confswitch(i, s):
-    arms = [direct.get(i), cot.get(i), cands[0].get(i) if cands[0] else None]
-    arms = [(r.get("ans_conf") or 0, ok(r)) for r in arms if r]
-    return max(arms)[1] if arms else False
+    # deployable tie policy: CoT wins confidence ties (max((conf,ok)) would leak
+    # the label -- it prefers the correct arm on exact ties)
+    labeled = [("cot", cot.get(i)), ("direct", direct.get(i)),
+               ("pp", cands[0].get(i) if cands[0] else None)]
+    arms = [(r.get("ans_conf") or 0, prio, ok(r))
+            for prio, (name, r) in enumerate([x for x in labeled if x[1]][::-1])]
+    return max(arms)[2] if arms else False
 res["confSwitch"] = score(confswitch)
 for k, v in res.items():
     print(f"  {k:20s} {v:.3f}")

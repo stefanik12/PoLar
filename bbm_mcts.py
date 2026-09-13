@@ -84,16 +84,20 @@ def main(argv=None):
             tkw = dict(tkw); tkw.pop("enable_thinking", None)
             if args.scaffold == "qwen3":
                 tkw["enable_thinking"] = True
-            text = tok.apply_chat_template([{"role": "user", "content": instr}],
-                                           tokenize=False, add_generation_prompt=True, **tkw)
+            msgs = ([{"role": "system", "content": args.system_prompt}]
+                    if args.system_prompt else []) + [{"role": "user", "content": instr}]
+            text = tok.apply_chat_template(msgs, tokenize=False,
+                                           add_generation_prompt=True, **tkw)
             pids = tok([text], return_tensors="pt").input_ids
             gids = tok.encode(str(it["answer"]).strip() + "}", add_special_tokens=False)
             fids = tok(COT_FORCE, return_tensors="pt", add_special_tokens=False).input_ids
             pre.append(("cot", pids, gids, fids))
         else:
             instr = it["question"] + "\n\nGive the final answer directly."
-            text = tok.apply_chat_template([{"role": "user", "content": instr}],
-                                           tokenize=False, add_generation_prompt=True, **tkw) + prefill
+            msgs = ([{"role": "system", "content": args.system_prompt}]
+                    if args.system_prompt else []) + [{"role": "user", "content": instr}]
+            text = tok.apply_chat_template(msgs, tokenize=False,
+                                           add_generation_prompt=True, **tkw) + prefill
             pids = tok([text], return_tensors="pt").input_ids
             gids = tok.encode(str(it["answer"]).strip() + "}", add_special_tokens=False)
             ids = torch.cat([pids, torch.tensor([gids])], dim=1).to(model.device)
@@ -143,7 +147,8 @@ def main(argv=None):
                     pgs.append(math.exp(s / len(gids)))
         return sum(pgs) / len(pgs), {"answer": "", "p_gold_items": [round(x, 4) for x in pgs]}
 
-    rng = random.Random(args.seed + hash(args.task) % 100000)
+    import zlib
+    rng = random.Random(args.seed + zlib.crc32(args.task.encode()) % 100000)
     mcts = MCTS(D, evaluate, args.rollouts, p_skip=args.p_skip, p_loop=args.p_loop,
                 min_layers=max(1, D // 2), max_k=args.max_k, max_r=args.max_r,
                 explore_eps=args.explore_eps, rng=rng)
