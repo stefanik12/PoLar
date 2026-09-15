@@ -1,121 +1,85 @@
-import torch
-from typing import Optional, Union, List, Tuple
-from transformers.cache_utils import Cache, DynamicCache
-from transformers.modeling_outputs import BaseModelOutputWithPast
-from transformers.utils import logging
-from transformers.processing_utils import Unpack
-from transformers.modeling_flash_attention_utils import FlashAttentionKwargs
-from transformers.models.qwen2.modeling_qwen2 import *
+"""Custom-path forward for Qwen2 dense models (transformers 5.x port).
 
-logger = logging.get_logger(__name__)
+Mirrors the ministral3 patch: standard dense decoder stack (single causal mask,
+shared rotary), executes ``self.custom_path`` (repeats = loops, omissions =
+skips) instead of the identity layer order.
+
+``loop_safe`` remaps each executed step's ``self_attn.layer_idx`` to its path
+position (own KV slot per occurrence, restored in ``finally``). Under
+transformers 5.x ``DynamicCache`` preallocates exactly ``num_hidden_layers``
+slots, so LOOPED paths overrun it -- run non-identity paths with
+``use_cache=False`` (cache guard covers model_type qwen2).
+"""
+import torch
+
+from transformers.cache_utils import DynamicCache
+from transformers.masking_utils import create_causal_mask
+from transformers.modeling_outputs import BaseModelOutputWithPast
+
 
 def _qwen2_forward_patch(
     self,
-    input_ids: torch.LongTensor = None,
-    attention_mask: Optional[torch.Tensor] = None,
-    position_ids: Optional[torch.LongTensor] = None,
-    past_key_values: Optional[List[torch.FloatTensor]] = None,
-    inputs_embeds: Optional[torch.FloatTensor] = None,
-    use_cache: Optional[bool] = None,
-    output_attentions: Optional[bool] = None,
-    output_hidden_states: Optional[bool] = None,
-    cache_position: Optional[torch.LongTensor] = None,
-    **flash_attn_kwargs: Unpack[FlashAttentionKwargs],
-) -> BaseModelOutputWithPast:
-    output_attentions = output_attentions if output_attentions is not None else self.config.output_attentions
-    output_hidden_states = (
-        output_hidden_states if output_hidden_states is not None else self.config.output_hidden_states
-    )
-    use_cache = use_cache if use_cache is not None else self.config.use_cache
-
+    input_ids=None,
+    attention_mask=None,
+    position_ids=None,
+    past_key_values=None,
+    inputs_embeds=None,
+    use_cache=None,
+    **kwargs,
+):
     if (input_ids is None) ^ (inputs_embeds is not None):
         raise ValueError("You must specify exactly one of input_ids or inputs_embeds")
-
-    if self.gradient_checkpointing and self.training and use_cache:
-        logger.warning_once(
-            "`use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`."
-        )
-        use_cache = False
-    
-    if not isinstance(past_key_values, (type(None), Cache)):
-        raise ValueError("The `past_key_values` should be either a `Cache` object or `None`.")
-
     if inputs_embeds is None:
         inputs_embeds = self.embed_tokens(input_ids)
-        
     if use_cache and past_key_values is None:
-        past_key_values = DynamicCache()
+        past_key_values = DynamicCache(config=self.config)
 
-    if cache_position is None:
-        past_seen_tokens = past_key_values.get_seq_length() if past_key_values is not None else 0
-        cache_position = torch.arange(
-            past_seen_tokens, past_seen_tokens + inputs_embeds.shape[1], device=inputs_embeds.device
-        )
-        
     if position_ids is None:
-        position_ids = cache_position.unsqueeze(0)
+        past_seen = past_key_values.get_seq_length() if past_key_values is not None else 0
+        position_ids = (torch.arange(inputs_embeds.shape[1], device=inputs_embeds.device)
+                        + past_seen).unsqueeze(0)
 
-    causal_mask = self._update_causal_mask(
-        attention_mask, inputs_embeds, cache_position, past_key_values, output_attentions
-    )
+    causal_mask = attention_mask
+    if not isinstance(causal_mask, dict):
+        causal_mask = create_causal_mask(
+            config=self.config,
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            past_key_values=past_key_values,
+            position_ids=position_ids,
+        )
 
     hidden_states = inputs_embeds
-
     position_embeddings = self.rotary_emb(hidden_states, position_ids)
 
-    all_hidden_states = () if output_hidden_states else None
-    all_self_attns = () if output_attentions else None
-
-    logger.debug(f"using custom_path {self.custom_path}")
-    # Loop-safe execution (opt-in via `self.loop_safe = True`): key each executed
-    # step to its OWN cache slot -- its position in the path -- instead of the
-    # layer's original index. Without this, a repeated ("circular") layer index
-    # writes the same KV-cache slot twice in one forward pass and desyncs the
-    # cache under use_cache=True. Remapping self_attn.layer_idx to the path
-    # position gives every occurrence its own slot; restored in `finally`.
+    path = getattr(self, "custom_path", None)
+    if path is None:
+        path = list(range(self.config.num_hidden_layers))
     loop_safe = getattr(self, "loop_safe", False)
-    saved_layer_idx = None
+    saved = None
     if loop_safe:
-        saved_layer_idx = [lyr.self_attn.layer_idx for lyr in self.layers]
+        saved = [lyr.self_attn.layer_idx for lyr in self.layers]
     try:
-        for pos, layer_i in enumerate(self.custom_path):
+        for pos, layer_i in enumerate(path):
             decoder_layer = self.layers[layer_i]
             if loop_safe:
                 decoder_layer.self_attn.layer_idx = pos
-            if output_hidden_states:
-                all_hidden_states += (hidden_states,)
-
-            layer_outputs = decoder_layer(
+            hidden_states = decoder_layer(
                 hidden_states,
                 attention_mask=causal_mask,
                 position_ids=position_ids,
-                past_key_value=past_key_values,
-                output_attentions=output_attentions,
+                past_key_values=past_key_values,
                 use_cache=use_cache,
-                cache_position=cache_position,
                 position_embeddings=position_embeddings,
-                **flash_attn_kwargs,
+                **kwargs,
             )
-
-            hidden_states = layer_outputs[0]
-
-            if output_attentions:
-                all_self_attns += (layer_outputs[1],)
     finally:
-        if saved_layer_idx is not None:
-            for lyr, idx in zip(self.layers, saved_layer_idx):
+        if saved is not None:
+            for lyr, idx in zip(self.layers, saved):
                 lyr.self_attn.layer_idx = idx
-    
-    last_hidden_state = self.norm(hidden_states)
 
-    if output_hidden_states:
-        all_hidden_states += (hidden_states,)
-
+    hidden_states = self.norm(hidden_states)
     return BaseModelOutputWithPast(
-        last_hidden_state=last_hidden_state,
-        past_key_values=past_key_values if use_cache else None,
-        hidden_states=all_hidden_states,
-        attentions=all_self_attns,
+        last_hidden_state=hidden_states,
+        past_key_values=past_key_values,
     )
-    
-__all__ = ["_qwen2_forward_patch"]

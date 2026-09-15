@@ -431,7 +431,8 @@ def main(argv=None):
         gk = dict(max_new_tokens=args.max_new_tokens, pad_token_id=tok.pad_token_id)
         if (args.scaffold in ("gemma4", "ministral3", "ministral3_sys")
                 or getattr(_cfg, "model_type", "")
-                in ("qwen3_5", "qwen3_5_text", "mistral3", "ministral3", "llama")) and path != list(range(D)):
+                in ("qwen3_5", "qwen3_5_text", "mistral3", "ministral3", "llama",
+                    "qwen2", "qwen3")) and path != list(range(D)):
             # Hybrid sliding/global cache layers are preallocated per ORIGINAL layer
             # index in transformers 5.x; loop-safe position remapping overruns and
             # type-mismatches them. Cache-free execution is exact under the patch.
