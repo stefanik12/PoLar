@@ -21,6 +21,7 @@ SUPPORTED_MODEL_HINTS = (
 
 SUPPORTED_FOR_CAUSAL_LM = {
     "LlamaForCausalLM",
+    "Olmo3ForCausalLM",
     "Qwen2ForCausalLM",
     "Qwen2MoeForCausalLM",
     "Qwen3ForCausalLM",
