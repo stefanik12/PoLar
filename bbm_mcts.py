@@ -18,6 +18,7 @@ SCAFFOLDS = {  # (prefill, chat-template kwargs) per model family
     "qwen3": ("The final answer is \\boxed{", {"enable_thinking": False}),
     "gemma4": ("The final answer is \\boxed{", {}),
     "plain": ("The final answer is \\boxed{", {}),
+    "raw": ("The final answer is \\boxed{", {}),
     "ministral3": ("[THINK][/THINK]The final answer is \\boxed{", {}),
     "ministral3_sys": ("The final answer is \\boxed{", {}),
 }
@@ -85,20 +86,27 @@ def main(argv=None):
             tkw = dict(tkw); tkw.pop("enable_thinking", None)
             if args.scaffold == "qwen3":
                 tkw["enable_thinking"] = True
-            msgs = ([{"role": "system", "content": args.system_prompt}]
-                    if args.system_prompt else []) + [{"role": "user", "content": instr}]
-            text = tok.apply_chat_template(msgs, tokenize=False,
-                                           add_generation_prompt=True, **tkw)
+            if args.scaffold == "raw":
+                text = ((args.system_prompt + "\n\n") if args.system_prompt else "") + instr + "\n\n"
+            else:
+                msgs = ([{"role": "system", "content": args.system_prompt}]
+                        if args.system_prompt else []) + [{"role": "user", "content": instr}]
+                text = tok.apply_chat_template(msgs, tokenize=False,
+                                               add_generation_prompt=True, **tkw)
             pids = tok([text], return_tensors="pt").input_ids
             gids = tok.encode(str(it["answer"]).strip() + "}", add_special_tokens=False)
             fids = tok(COT_FORCE, return_tensors="pt", add_special_tokens=False).input_ids
             pre.append(("cot", pids, gids, fids))
         else:
             instr = it["question"] + "\n\nGive the final answer directly."
-            msgs = ([{"role": "system", "content": args.system_prompt}]
-                    if args.system_prompt else []) + [{"role": "user", "content": instr}]
-            text = tok.apply_chat_template(msgs, tokenize=False,
-                                           add_generation_prompt=True, **tkw) + prefill
+            if args.scaffold == "raw":
+                text = (((args.system_prompt + "\n\n") if args.system_prompt else "")
+                        + instr + "\n\n" + prefill)
+            else:
+                msgs = ([{"role": "system", "content": args.system_prompt}]
+                        if args.system_prompt else []) + [{"role": "user", "content": instr}]
+                text = tok.apply_chat_template(msgs, tokenize=False,
+                                               add_generation_prompt=True, **tkw) + prefill
             pids = tok([text], return_tensors="pt").input_ids
             gids = tok.encode(str(it["answer"]).strip() + "}", add_special_tokens=False)
             ids = torch.cat([pids, torch.tensor([gids])], dim=1).to(model.device)

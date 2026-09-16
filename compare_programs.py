@@ -149,7 +149,7 @@ def main(argv=None):
                          "chat template injects reasoning instructions only when no system "
                          "prompt is present (e.g. Ministral-3-Reasoning), this is the "
                          "supported way to request a direct answer.")
-    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3", "ministral3", "ministral3_sys", "plain"],
+    ap.add_argument("--scaffold", default="r1", choices=["r1", "gemma4", "qwen3", "ministral3", "ministral3_sys", "plain", "raw"],
                     help="prompt scaffold family: 'r1' = DeepSeek-R1 think-tags "
                          "(</think> + boxed prefill); 'gemma4' = Gemma-4 channel "
                          "format (thinking-off template for immediate, "
@@ -173,7 +173,12 @@ def main(argv=None):
     from llm_depth_router.model import get_model, get_tokenizer, setup_custom_path
 
     SC_IMM_TEMPLATE_KW = {}
-    if args.scaffold == "plain":
+    if args.scaffold == "raw":
+        # base checkpoints without a chat template: plain-text few-shot continuation
+        SC_PREFILL = "The final answer is \\boxed{"
+        SC_COT_FORCE = "\n\nThe final answer is \\boxed{"
+        SC_COT_TEMPLATE_KW = {}
+    elif args.scaffold == "plain":
         SC_PREFILL = "The final answer is \\boxed{"
         SC_COT_FORCE = "\n\nThe final answer is \\boxed{"
         SC_COT_TEMPLATE_KW = {}
@@ -379,11 +384,15 @@ def main(argv=None):
         else:
             instr = q + "\n\nPlease reason step by step, and put your final answer within \\boxed{}."
         tmpl_kw = SC_IMM_TEMPLATE_KW if (args.immediate or args.no_think) else SC_COT_TEMPLATE_KW
-        _msgs = ([{"role": "system", "content": args.system_prompt}]
-                 if args.system_prompt else []) + [{"role": "user", "content": instr}]
-        text = tok.apply_chat_template(_msgs,
-                                       tokenize=False, add_generation_prompt=True,
-                                       **tmpl_kw)
+        if args.scaffold == "raw":
+            # base checkpoint: no chat template; plain-text continuation
+            text = ((args.system_prompt + "\n\n") if args.system_prompt else "") + instr + "\n\n"
+        else:
+            _msgs = ([{"role": "system", "content": args.system_prompt}]
+                     if args.system_prompt else []) + [{"role": "user", "content": instr}]
+            text = tok.apply_chat_template(_msgs,
+                                           tokenize=False, add_generation_prompt=True,
+                                           **tmpl_kw)
         if args.immediate:
             # Prefill the boxed scaffold (for r1 this also closes <think>): the
             # model's next tokens ARE the answer (single-step, no reasoning).
@@ -432,7 +441,7 @@ def main(argv=None):
         if (args.scaffold in ("gemma4", "ministral3", "ministral3_sys")
                 or getattr(_cfg, "model_type", "")
                 in ("qwen3_5", "qwen3_5_text", "mistral3", "ministral3", "llama",
-                    "qwen2", "qwen3")) and path != list(range(D)):
+                    "qwen2", "qwen3", "olmo3")) and path != list(range(D)):
             # Hybrid sliding/global cache layers are preallocated per ORIGINAL layer
             # index in transformers 5.x; loop-safe position remapping overruns and
             # type-mismatches them. Cache-free execution is exact under the patch.

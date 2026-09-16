@@ -47,6 +47,8 @@ def _supported_model_key(model_name: str) -> str:
     name = str(model_name or "").lower()
     if "llama-3" in name:
         return "llama"
+    if "olmo-3" in name or "olmo3" in name:
+        return "olmo3"
     if ("qwen1.5" in name or "qwen1_5" in name) and "moe-a2.7b" in name and "chat" in name:
         return "qwen1.5-moe"
     if "qwen2.5-3b-instruct" in name or "qwen2_5-3b-instruct" in name:
@@ -115,6 +117,14 @@ def apply_ulysses_patch(model_name: str) -> None:
             ["Gemma4TextModel"],
         )
         Gemma4TextModel.forward = _gemma4_forward_patch
+    elif model_key == "olmo3":
+        from llm_depth_router.patches.olmo3 import _olmo3_forward_patch
+
+        Olmo3Model = getattr(
+            importlib.import_module("transformers.models.olmo3.modeling_olmo3"),
+            "Olmo3Model",
+        )
+        Olmo3Model.forward = _olmo3_forward_patch
     elif model_key == "llama":
         from llm_depth_router.patches.llama import _llama_forward_patch
 
