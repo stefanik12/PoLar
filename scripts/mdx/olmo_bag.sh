@@ -15,16 +15,15 @@ SAMP="--temperature 0.6 --top_p 0.95"
 log(){ echo "$(date +%m%d-%H:%M) [olbag] $1" >> $S; }
 
 RUNGS="
-ol_s1a|raw
 ol_base|raw
+ol_s1a|raw
 ol_rlvr|plain
 ol_s1b|raw
 ol_s1c|raw
 ol_sft|plain
 ol_dpo|plain
 "
-until grep -q "LADDER_DONE" $O/olmo_status.txt 2>/dev/null; do sleep 600; done
-log "ladder finished; bagged reproduction starts"
+log "bagged reproduction starts on completed rungs (shares GPUs with the ladder tail)"
 
 SUBJ=$(python -c "
 import json
