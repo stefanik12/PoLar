@@ -47,6 +47,8 @@ echo "$RUNGS" | grep -v '^$' | while IFS='|' read -r T REPO REV SC; do
   MD=$(fetch $T $REPO $REV)
   log "rung $T fetched ($REV, $SC)"
   run ${FAM}_${T}_direct $MD data/mmlu_test.jsonl pool_${FAM}_full.json "" 120 $SC --pred_confidence $SAMP
+  NR=$(cat $O/${FAM}_${T}_direct/results.shard*.jsonl 2>/dev/null | wc -l)
+  [ "$NR" -eq 0 ] && { log "FATAL: 0 rows on $T direct (worker crash, not capability) -- aborting"; tail -3 $O/${FAM}_${T}_direct/s0.log >> $S; exit 1; }
   run ${FAM}_${T}_idev   $MD data/mmlu_fit.jsonl  pool_${FAM}_full.json data/${FAM}_idmap.json 16 $SC --gold_evidence
 done
 log "GATES_ALL_DONE"

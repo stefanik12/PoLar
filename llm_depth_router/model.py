@@ -15,6 +15,10 @@ SUPPORTED_MODEL_HINTS = (
     "qwen3-8b",
     "deepseek-r1-distill-qwen-7b",
     "gemma-4",
+    "llama-3",
+    "olmo3",
+    "apertus",
+    "smollm3",
     "qwen3.5",
     "ministral-3",
 )
@@ -44,6 +48,28 @@ def _import_first_attr(module_path: str, candidates: List[str]):
         if hasattr(mod, name):
             return getattr(mod, name)
     raise AttributeError(f"None of the candidate attributes exist in {module_path}: {candidates}")
+
+
+_MODEL_TYPE_KEYS = {
+    "llama": "llama", "qwen2": "qwen2", "qwen2_moe": "qwen2_moe", "qwen3": "qwen3",
+    "qwen3_5": "qwen3_5", "gemma4": "gemma4", "gemma4_text": "gemma4",
+    "mistral3": "ministral3", "ministral3": "ministral3", "olmo3": "olmo3",
+    "apertus": "apertus", "smollm3": "smollm3",
+}
+
+
+def _key_from_config(path):
+    import json as _json
+    import os as _os
+    cfg = _os.path.join(path, "config.json")
+    if not _os.path.isfile(cfg):
+        return None
+    try:
+        c = _json.load(open(cfg))
+    except Exception:
+        return None
+    mt = c.get("model_type") or (c.get("text_config") or {}).get("model_type") or ""
+    return _MODEL_TYPE_KEYS.get(mt) or _MODEL_TYPE_KEYS.get(mt.replace("_text", ""))
 
 
 def _supported_model_key(model_name: str) -> str:
