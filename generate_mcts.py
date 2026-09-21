@@ -139,6 +139,16 @@ PM_SCAFFOLDS = {  # immediate-mode (prefill, chat-template kwargs) per model fam
     "r1": (ANSWER_PREFILL, {}),
     "qwen3": ("The final answer is \\boxed{", {"enable_thinking": False}),
     "qwen3_5": ("The final answer is \\boxed{", {"enable_thinking": False}),
+    # --- baseline roster families, mirrored from compare_programs.py's immediate
+    # scaffold table (SC_PREFILL / SC_IMM_TEMPLATE_KW) ---
+    "gemma4": ("The final answer is \\boxed{", {}),          # Gemma-4-26B/31B-it
+    # Ministral-3-Reasoning thinks inside [THINK]...[/THINK]; an EMPTY thought
+    # block is the exact analogue of R1's "</think>" immediate scaffold.
+    "ministral3": ("[THINK][/THINK]The final answer is \\boxed{", {}),
+    "ministral3_sys": ("The final answer is \\boxed{", {}),  # direct answer via system prompt
+    "plain": ("The final answer is \\boxed{", {}),           # Llama-3.1 / Olmo-3 / Apertus instruct
+    "raw": ("The final answer is \\boxed{", {}),             # base ckpts: NO chat template (see _build_inputs)
+    "smollm3": ("The final answer is \\boxed{", {"enable_thinking": False}),
 }
 
 
@@ -161,6 +171,14 @@ class PathModel:
         # Forced-choice mode: answer by argmax over these option letters in a single
         # forward pass (see arc_mc.choose_letter) instead of decoding tokens.
         self.choice_letters = choice_letters or None
+        # Fail fast on an unknown scaffold: a silent fallback to the r1 prefill
+        # (the old `.get(..., PM_SCAFFOLDS["r1"])`) closes a <think> block that a
+        # non-R1 model never opened and poisons every pool it generates.
+        if scaffold not in PM_SCAFFOLDS:
+            raise KeyError(
+                f"Unknown scaffold {scaffold!r}; known: {sorted(PM_SCAFFOLDS)}. "
+                "Refusing to fall back to the 'r1' prefill."
+            )
         self.scaffold = scaffold
 
         self.tokenizer = get_tokenizer(model_path)
@@ -184,11 +202,20 @@ class PathModel:
                 + "\n\nPlease reason step by step, and put your final answer within \\boxed{}."
             )
         messages = [{"role": "user", "content": instruction}]
-        prefill, tkw = PM_SCAFFOLDS.get(getattr(self, "scaffold", "r1"), PM_SCAFFOLDS["r1"])
+        scaffold = getattr(self, "scaffold", "r1")
+        if scaffold not in PM_SCAFFOLDS:
+            # No silent fallback to the r1 prefill (see __init__).
+            raise KeyError(f"Unknown scaffold {scaffold!r}; known: {sorted(PM_SCAFFOLDS)}")
+        prefill, tkw = PM_SCAFFOLDS[scaffold]
         kw = dict(tkw) if self.immediate else {}
-        text = self.tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True, **kw
-        )
+        if scaffold == "raw":
+            # base checkpoints without a chat template: plain-text continuation
+            # (mirrors compare_programs.py's raw branch)
+            text = instruction + "\n\n"
+        else:
+            text = self.tokenizer.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True, **kw
+            )
         if self.immediate:
             # Close <think> and prefill the boxed scaffold: the model's next tokens
             # ARE the answer (single-step direct-response prediction, no reasoning).
@@ -204,6 +231,15 @@ class PathModel:
             max_new_tokens=self.max_new_tokens,
             pad_token_id=self.tokenizer.pad_token_id,
         )
+        # transformers 5.x preallocates hybrid sliding/global cache layers per
+        # ORIGINAL layer index; loop-safe position remapping overruns and
+        # type-mismatches them on non-identity paths. Cache-free execution is
+        # exact under the patch (mirrors compare_programs.py). Under tf 4.x the
+        # release's loop-safe qwen2 cache patch is kept (validated byte-identical).
+        if path != list(range(self.depth)):
+            import transformers
+            if int(str(transformers.__version__).split(".")[0]) >= 5:
+                gen_kwargs["use_cache"] = False
         if self.temperature and self.temperature > 0:
             gen_kwargs.update(do_sample=True, temperature=self.temperature, top_p=self.top_p)
         else:

@@ -7,6 +7,54 @@ from torch.utils.data import Dataset
 
 from .config import OP_EXECUTE, OP_REPEAT, OP_SKIP
 
+# =============================================================================
+# [split-slice patch] (baseline reproduction, task #34)
+# The release hardcoded absolute sample slices [0:1250]/[1250:1500]/[1500:2000]
+# (= 62.5/12.5/25% of the original 2000-question pools). Reduced-budget pools
+# (e.g. 1000 q/diff) would silently get an empty val/test split, so the default
+# is now FRACTIONAL 62.5/12.5/25 splits of whatever the pool size is; pass
+# --legacy_slices to run_polar.py to restore the release's absolute slices.
+# On a 2000-sample pool the two behaviors are identical.
+# =============================================================================
+TRAIN_FRAC = 0.625
+VAL_FRAC = 0.125
+TEST_FRAC = 0.25
+LEGACY_TRAIN_END = 1250
+LEGACY_VAL_END = 1500
+LEGACY_TEST_END = 2000
+
+
+def resolve_slice_index(v: Any, n_samples: int) -> int:
+    """[split-slice patch] Floats in [0,1] are fractions of the pool size;
+    ints are absolute indices. Both are clamped to [0, n_samples]."""
+    if isinstance(v, float) and 0.0 <= v <= 1.0:
+        v = int(round(v * n_samples))
+    return max(0, min(int(v), n_samples))
+
+
+def split_bounds(split: str, *, legacy: bool = False, no_validation: bool = False):
+    """[split-slice patch] Return (start, end) for split in {train,val,test}.
+
+    Fractional bounds (floats) are resolved against the actual pool size by
+    `resolve_slice_index` (PolarDataset does this internally); legacy bounds
+    are the release's absolute indices.
+    """
+    if legacy:
+        if split == "train":
+            return 0, (LEGACY_VAL_END if no_validation else LEGACY_TRAIN_END)
+        if split == "val":
+            return LEGACY_TRAIN_END, LEGACY_VAL_END
+        if split == "test":
+            return LEGACY_VAL_END, LEGACY_TEST_END
+    else:
+        if split == "train":
+            return 0.0, ((TRAIN_FRAC + VAL_FRAC) if no_validation else TRAIN_FRAC)
+        if split == "val":
+            return TRAIN_FRAC, TRAIN_FRAC + VAL_FRAC
+        if split == "test":
+            return TRAIN_FRAC + VAL_FRAC, 1.0
+    raise ValueError(f"Unknown split {split!r} (expected train/val/test)")
+
 
 def _coerce_path_list(p: Any) -> Optional[List[int]]:
     """
@@ -329,8 +377,9 @@ class PolarDataset(Dataset):
                     picked.append(samples[j])
             samples = picked
         else:
-            start_idx = min(start_idx, len(samples))
-            end_idx = min(end_idx, len(samples))
+            # [split-slice patch] float bounds in [0,1] are fractions of the pool
+            start_idx = resolve_slice_index(start_idx, len(samples))
+            end_idx = resolve_slice_index(end_idx, len(samples))
             samples = samples[start_idx:end_idx]
 
         def _extract_path_list(p: Any) -> Optional[List[int]]:

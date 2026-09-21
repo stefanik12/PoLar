@@ -43,6 +43,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     training.add_argument("--learning_rate", type=float, default=1e-4)
     training.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     training.add_argument("--no_validation", action="store_true", help="Disable validation split and save final epoch checkpoint")
+    # [split-slice patch] default = fractional 62.5/12.5/25 train/val/test splits of the pool
+    training.add_argument(
+        "--legacy_slices",
+        action="store_true",
+        help="Use the release's hardcoded absolute sample slices [0:1250]/[1250:1500]/[1500:2000] "
+        "instead of the fractional 62.5/12.5/25 splits (identical on 2000-sample pools).",
+    )
     training.add_argument("--policy_mode", type=str, default="polar", choices=["polar", "polar_lenpref"])
     training.add_argument("--max_paths_per_sample", type=int, default=50, help="Max valid paths sampled per sample for training")
     training.add_argument("--max_total_examples", type=int, default=None, help="Cap total training examples")

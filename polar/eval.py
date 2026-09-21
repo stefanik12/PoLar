@@ -8,7 +8,14 @@ from dart_math.eval import EvaluatorMathBatch
 from llm_depth_router.model import get_model, get_tokenizer, setup_custom_path
 
 from .config import checkpoint_path_for_args, eval_results_path_for_args, merged_samples_path, resolve_dart_base_path
-from .data import actions_to_path, estimate_path_length_from_actions, extract_initial_score, extract_question_and_gt
+from .data import (
+    actions_to_path,
+    estimate_path_length_from_actions,
+    extract_initial_score,
+    extract_question_and_gt,
+    resolve_slice_index,
+    split_bounds,
+)
 from .model import PolarPredictor, decode_polar_to_actions
 
 QWEN3_THINK_END_TOKEN_ID = 151668
@@ -270,7 +277,11 @@ def evaluate_polar(args):
         with open(merged_file, "r") as f:
             data = json.load(f)
         samples = data["samples"] if isinstance(data, dict) and "samples" in data else (list(data.values()) if isinstance(data, dict) else data)
-        start_idx, end_idx = 1500, 2000
+        # [split-slice patch] was hardcoded 1500:2000; now the fractional last 25%
+        # of the pool unless --legacy_slices is set (identical on 2000-sample pools).
+        start_idx, end_idx = split_bounds("test", legacy=bool(getattr(args, "legacy_slices", False)))
+        start_idx = resolve_slice_index(start_idx, len(samples))
+        end_idx = resolve_slice_index(end_idx, len(samples))
         if args.num_samples:
             end_idx = min(start_idx + args.num_samples, len(samples))
         samples = samples[start_idx:end_idx]

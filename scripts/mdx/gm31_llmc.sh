@@ -4,6 +4,7 @@
 # 96GB Blackwell => one GPU per worker, no device_map sharding.
 R=/data/llmc-michal/PP2
 source $R/venv-tf5/bin/activate
+command -v python >/dev/null || { echo "venv python missing -- aborting" >> $R/out/gm31_status.txt; exit 1; }
 export HF_HOME=$R/hf HF_HUB_OFFLINE=1 PYTHONPATH=$R/PoLar TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 cd $R/PoLar
 M="google/gemma-4-31B-it"

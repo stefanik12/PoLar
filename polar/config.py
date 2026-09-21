@@ -98,10 +98,30 @@ def infer_original_depth(model_path: str) -> int:
     # DeepSeek-R1-Distill-Qwen-7B (Qwen2 arch) has 28 decoder layers.
     if "deepseek-r1-distill-qwen" in name and "7b" in name:
         return 28
+    # --- baseline-reproduction roster (docs/baselines/README.md, PoLar section) ---
+    # NB: keep the Qwen3.5 check before any plain "qwen3" heuristics you add later.
+    if "llama-3.1" in name and "8b" in name:
+        return 32  # meta-llama/Llama-3.1-8B-Instruct
+    if "ministral-3" in name and "8b" in name:
+        return 34  # mistralai/Ministral-3-8B-Reasoning-2512 (text stack)
+    if ("qwen3.5" in name or "qwen3_5" in name) and "9b" in name:
+        return 32  # Qwen/Qwen3.5-9B
+    if "gemma-4" in name and "26b" in name:
+        return 30  # google/gemma-4-26B-A4B-it (MoE)
+    if "gemma-4" in name and "31b" in name:
+        return 60  # google/gemma-4-31B-it
+    if "olmo-3" in name and "7b" in name:
+        return 32  # allenai/Olmo-3-7B-Instruct / Olmo-3-1025-7B
+    if "apertus" in name and "8b" in name:
+        return 32  # swiss-ai/Apertus-8B-Instruct-2509
+    if "smollm3" in name and "3b" in name:
+        return 36  # HuggingFaceTB/SmolLM3-3B
     raise ValueError(
         "Unsupported model_path for this release. Supported models: "
         "LLaMA-3.2-3B-Instruct, Qwen1.5-MoE-A2.7B-Chat, "
-        "Qwen2.5-3B-Instruct, Qwen3-8B, and DeepSeek-R1-Distill-Qwen-7B."
+        "Qwen2.5-3B-Instruct, Qwen3-8B, DeepSeek-R1-Distill-Qwen-7B, "
+        "and the baseline roster (Llama-3.1-8B, Ministral-3-8B, Qwen3.5-9B, "
+        "Gemma-4-26B/31B, Olmo-3-7B, Apertus-8B, SmolLM3-3B)."
     )
 
 def resolve_dart_base_path(model_path: str, data_root: Optional[str] = None) -> str:

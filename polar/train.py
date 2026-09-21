@@ -21,7 +21,7 @@ from .config import (
     resolve_dart_base_path,
     set_random_seed,
 )
-from .data import PolarDataset, collate_fn_polar
+from .data import PolarDataset, collate_fn_polar, split_bounds
 from .model import PolarPredictor
 
 
@@ -51,6 +51,12 @@ def train_polar(args):
     for mf in merged_files:
         print(f"  - {mf}")
 
+    # [split-slice patch] was hardcoded 0:1250 (0:1500 with --no_validation);
+    # now fractional 62.5% (75%) of the pool unless --legacy_slices is set.
+    legacy_slices = bool(getattr(args, "legacy_slices", False))
+    train_start, train_end = split_bounds("train", legacy=legacy_slices, no_validation=bool(args.no_validation))
+    val_start, val_end = split_bounds("val", legacy=legacy_slices)
+
     # Build datasets (concat across diffs if needed)
     train_datasets = []
     for mf in merged_files:
@@ -58,8 +64,8 @@ def train_polar(args):
         train_datasets.append(
             PolarDataset(
                 merged_samples_json=mf,
-                start_idx=0,
-                end_idx=1500 if args.no_validation else 1250,
+                start_idx=train_start,
+                end_idx=train_end,
                 indices=train_indices,
                 original_depth=args.original_depth,
                 drop_original_path_if_shorter_valid=bool(getattr(args, "drop_original_path_if_shorter_valid", False)),
@@ -84,8 +90,9 @@ def train_polar(args):
             val_datasets.append(
                 PolarDataset(
                     merged_samples_json=mf,
-                    start_idx=1250,
-                    end_idx=1500,
+                    # [split-slice patch] was hardcoded 1250:1500; now fractional 12.5%
+                    start_idx=val_start,
+                    end_idx=val_end,
                     indices=val_indices,
                     original_depth=args.original_depth,
                     drop_original_path_if_shorter_valid=bool(getattr(args, "drop_original_path_if_shorter_valid", False)),
