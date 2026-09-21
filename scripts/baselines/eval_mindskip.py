@@ -118,6 +118,8 @@ def main(argv=None):
     ap.add_argument("--num_shards", type=int, default=1)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--device", default="cuda",
+                    help="cuda (default, bed-exact) or cpu for smoke tests")
     args = ap.parse_args(argv)
 
     if not args.no_mindskip and not args.routers:
@@ -160,7 +162,7 @@ def main(argv=None):
         f"({before - len(mine)} already done, skipped)")
 
     tok = get_tokenizer(args.model_path)
-    model = get_model(args.model_path, device="cuda").eval()
+    model = get_model(args.model_path, device=args.device).eval()
     _cfg = model.config
     D = int(getattr(_cfg, "num_hidden_layers", 0) or _cfg.text_config.num_hidden_layers)
     setup_custom_path(model, list(range(D)))  # identity path, bed-exact execution

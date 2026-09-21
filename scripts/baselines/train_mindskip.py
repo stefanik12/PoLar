@@ -213,7 +213,8 @@ def main():
                                  else ce.new_zeros(()))
             (loss / accum).backward()
             caps = [c for c in ctl.capacities().values() if c is not None]
-            run_ce += float(ce); run_mod += float(mod) if mod is not None else 0.0
+            run_ce += float(ce.detach())
+            run_mod += float(mod.detach()) if mod is not None else 0.0
             run_cap += sum(caps) / max(1, len(caps)); run_n += 1
             micro += 1
             if micro % accum == 0:

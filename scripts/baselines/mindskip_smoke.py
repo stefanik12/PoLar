@@ -35,7 +35,8 @@ torch.manual_seed(0)
 
 TINY = dict(vocab_size=257, hidden_size=64, intermediate_size=128,
             num_hidden_layers=4, num_attention_heads=4, num_key_value_heads=2,
-            max_position_embeddings=128)
+            max_position_embeddings=128, pad_token_id=0, bos_token_id=1,
+            eos_token_id=2)
 
 
 def build(fam):
@@ -159,6 +160,35 @@ def run_family(fam):
     restore()
     check("mask=0 == zeroed attention branch (bit-identical)", torch.equal(Lg, Lref))
     check("skip actually changes the output", not torch.equal(Lg, logits(model, ids1)))
+
+    # 3b. same bypass-equivalence on the SECOND MoD layer (covers the other token
+    # mixer type on hybrid families, e.g. qwen3_5 linear_attn)
+    j2 = ctl.layer_indices[1]
+    layer2 = stack.layers[j2]
+    ctl2 = attach_mindskip(model)
+    gate2 = ctl2.gates[j2]
+    captured.clear()
+
+    def cap_hook2(module, args, kwargs):
+        hs = args[0] if args else kwargs["hidden_states"]
+        norm = getattr(layer2, famdef.router_norm) if famdef.router_norm else None
+        captured["p"] = (norm(hs) if norm is not None else hs).float().mean(dim=1)[0]
+        return None
+
+    h2 = layer2.register_forward_pre_hook(cap_hook2, with_kwargs=True)
+    logits(model, ids1)
+    h2.remove()
+    p2 = captured["p"]
+    with torch.no_grad():
+        gate2.router.weight.copy_((-8.0 * p2 / (p2.norm() + 1e-6)).unsqueeze(0))
+    Lg2 = logits(model, ids1)
+    check("second MoD layer flips mask to 0", float(gate2.last_mask[0, 0]) == 0.0)
+    ctl2.detach()
+    gate_name2 = next(n for n in famdef.gate_modules if getattr(layer2, n, None) is not None)
+    restore2 = zero_branch(getattr(layer2, gate_name2))
+    Lref2 = logits(model, ids1)
+    restore2()
+    check(f"mask=0 == zeroed branch on layer {j2} ({gate_name2})", torch.equal(Lg2, Lref2))
 
     # 4. persistence round trip ----------------------------------------------------
     ctl2 = attach_mindskip(model)
