@@ -1,0 +1,35 @@
+# Published-baseline reproductions (task #34)
+Specs delivered by research agents (full texts in session task outputs, key decisions here).
+
+## PoLar paper (2606.06574) baseline
+- Learned predictor (PolarPredictor, ~2.1M params, Qwen3-Embedding-0.6B encoder) trained per model
+  on DART-Math MCTS pools (DM-1..5, ~6.6k questions, 62.5/12.5/25 split), README release hypers
+  (ep10 bs128 lr5e-4 mpps50 psnorm reweight-orig .30 beam5 topk5 seed42).
+- MCTS pools: generate_mcts.py per model, --immediate --temperature 0 --max_new_tokens 32
+  --p_skip .12 --p_loop .15 --max_k 4 --max_r 4 --length_penalty .2 --num_rollouts 200 (unpublished
+  in paper; fixed+reported). Budget-reduced variant: 1000 q/diff x 100 rollouts.
+- MMLU eval: NEW thin driver; paper prompt + \boxed{LETTER}, greedy, mnt 50, pass@1 primary
+  (pass@5 = oracle, paper-comparability only, never trust_valid_cache on test).
+- Patch polar/train.py split slices to fractional; add depths to polar/config.py; PM_SCAFFOLDS
+  entries in generate_mcts.py for all families.
+- Cost: ~60-80 Blackwell-h/7-9B model paper-aligned; ~25h reduced. Gemma-26/31 ~3x.
+
+## Dr.LLM (2510.12773) baseline
+- Per-layer MLP routers (d->128->3 skip/exec/repeat, xavier/zero), windowed mean pool W=8,
+  sequential decisions on H^(l-1); teacher-forced training on MCTS labels; focal loss g=2,
+  effective-number weights (RECOMPUTE n_c per model), AdamW 1e-3 cosine warmup500, 25 epochs,
+  eff. batch 16.
+- Labels: length-aware MCTS (c=1.8, lambda=3.0, N_s=50 + early stop, p_rand=.1, seed 42) on
+  ARC-Easy/Challenge train (400/600) + DART levels 1-5 (200/400/600/800/1000) = 4k samples/model,
+  >=30% improved cases. Official repo parameterlab/dr-llm cloned; prompts/rewards reused verbatim.
+- OUR implementation: setup_custom_path for path exec; feature-cached router training
+  (gradient-equivalent, ~25x cheaper); MMLU routed executor layer-by-layer, use_cache=False, bs=1;
+  our MC scaffold primary.
+- Booby traps in released code documented (qwen2 router_penalty=.5 no-op; llama uninit; per-step
+  re-decision at decode). Resolutions fixed in spec.
+- Cost: ~8-15 Blackwell-h per 7-9B model; Gemma ~30-55h.
+
+## MindSkip (2410.13184): spec pending (agent running).
+
+Compute split plan: mdx (<=2 nodes) for MCTS label/pool generation of small dense models
+(A100-fit); gpu-2 shared for big models + training + evals.
