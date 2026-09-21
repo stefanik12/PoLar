@@ -66,6 +66,7 @@ def main(argv=None):
     ap.add_argument("--shard_id", type=int, default=0)
     ap.add_argument("--num_shards", type=int, default=1)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--device", default="cuda")
     args = ap.parse_args(argv)
 
     log = lambda *a: print(*a, flush=True)
@@ -107,7 +108,7 @@ def main(argv=None):
 
     ck = torch.load(args.routers, map_location="cpu", weights_only=False)
     tok = get_tokenizer(args.model_path)
-    model = get_model(args.model_path, device="cuda").eval()
+    model = get_model(args.model_path, device=args.device).eval()
     model.model.loop_safe = True
     _cfg = model.config
     D = int(getattr(_cfg, "num_hidden_layers", 0)

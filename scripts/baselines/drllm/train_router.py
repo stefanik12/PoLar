@@ -150,6 +150,9 @@ def main(argv=None):
     Xev, Yev = X[eval_idx], Y[eval_idx].long()
     log(f"[split] train {len(train_idx)} / eval {len(eval_idx)} "
         f"({EVAL_SIZE_PER_TYPE} per dataset slice)")
+    if not train_idx:
+        log("WARNING: empty training split (fewer samples than the held-out "
+            "quota) -- routers will stay at init")
 
     # effective-number class weights from OUR per-model label counts
     counts = [int((Ytr == c).sum()) for c in range(drllm.NUM_DECISIONS)]
@@ -212,7 +215,7 @@ def main(argv=None):
             opt.step()
             sched.step()
             step += 1
-            tot_loss += float(loss)
+            tot_loss += float(loss.detach())
             nb += 1
         m, _ = evaluate()
         log(f"[epoch {epoch + 1}/{args.epochs}] loss={tot_loss / max(1, nb):.4f} "

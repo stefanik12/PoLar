@@ -148,9 +148,11 @@ done; wait
 
 ## 6. Verification checklist (per model, before the full run)
 
-1. `python scripts/baselines/drllm/smoke_test.py` (CPU, no GPU/transformers).
-2. Identity gate: the family's bit-exactness smoke (newmodels_gates.sh
-   pattern) already covers the patch; the driver adds nothing at counts≡1 —
-   optionally verify `LayerRouterDriver(mode="forced", counts=[1]*L)` output
-   matches a plain forward to <1e-2 max |Δlogit|.
+1. `python scripts/baselines/drllm/smoke_test.py` (CPU, no GPU/transformers):
+   MCTS action semantics, label conversion, router shapes.
+2. `python scripts/baselines/drllm/smoke_integration.py` (CPU, transformers):
+   builds a tiny random Qwen2 and proves the driver is BIT-EXACT against the
+   custom-path patch (forced counts == labels_to_path forward; routed pass ==
+   frozen realized path; feature capture points). For a NEW family, also run
+   the family's identity bit-exactness smoke (newmodels_gates.sh pattern).
 3. Stage-1 smoke gate (above), then full launch.
