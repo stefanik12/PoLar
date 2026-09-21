@@ -33,3 +33,17 @@ Specs delivered by research agents (full texts in session task outputs, key deci
 
 Compute split plan: mdx (<=2 nodes) for MCTS label/pool generation of small dense models
 (A100-fit); gpu-2 shared for big models + training + evals.
+
+## MindSkip / Router-Tuning (2410.13184, EMNLP'25) baseline
+- Skips ATTENTION SUBLAYERS only, deepest floor(N/2) layers except final; per-layer bias-free
+  linear router on mean-pooled post-input_layernorm states; sigmoid >= tau=.5; zero-init
+  (starts dense); STE training; loss CE(assistant tokens) + lambda*relu(mean(M)-0.5).
+- Calibration: Llama-Pro SFT mix, 5K samples, literal <|user|>/<|assistant|> format, 1 epoch,
+  global batch 64, seqlen 2048, LR 1e-5, lambda sweep {.001,.01,.1} select by val loss with
+  realized capacity in [.4,.6]; report capacity. Official repo read (Router-Tuning-MoD);
+  transformers pin 4.40.1 -> reimplement against 5.15.1.
+- Our impl: compute-then-mask decoder-layer patch (output-equivalent to bypass), identity
+  custom_path, single-pass forced-choice MMLU (mask well-defined), our scaffold primary;
+  Llama-3.1-8B = paper anchor (MMLU 65.3->65.1). Qwen3.5: gate all token-mixers in last half.
+  Gemma: gate normed attention branch; MoE untouched.
+- Cost: ~1.5-2 GPU-h per 7-9B model (3-run sweep), Gemma ~5-8h; roster ~20-30 Blackwell-h.
