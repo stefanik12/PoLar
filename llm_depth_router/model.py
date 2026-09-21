@@ -22,6 +22,8 @@ SUPPORTED_MODEL_HINTS = (
 SUPPORTED_FOR_CAUSAL_LM = {
     "LlamaForCausalLM",
     "Olmo3ForCausalLM",
+    "ApertusForCausalLM",
+    "SmolLM3ForCausalLM",
     "Qwen2ForCausalLM",
     "Qwen2MoeForCausalLM",
     "Qwen3ForCausalLM",
@@ -50,6 +52,10 @@ def _supported_model_key(model_name: str) -> str:
         return "llama"
     if "olmo-3" in name or "olmo3" in name:
         return "olmo3"
+    if "apertus" in name:
+        return "apertus"
+    if "smollm3" in name:
+        return "smollm3"
     if ("qwen1.5" in name or "qwen1_5" in name) and "moe-a2.7b" in name and "chat" in name:
         return "qwen1.5-moe"
     if "qwen2.5-3b-instruct" in name or "qwen2_5-3b-instruct" in name:
@@ -118,6 +124,22 @@ def apply_ulysses_patch(model_name: str) -> None:
             ["Gemma4TextModel"],
         )
         Gemma4TextModel.forward = _gemma4_forward_patch
+    elif model_key == "apertus":
+        from llm_depth_router.patches.apertus import _apertus_forward_patch
+
+        ApertusModel = getattr(
+            importlib.import_module("transformers.models.apertus.modeling_apertus"),
+            "ApertusModel",
+        )
+        ApertusModel.forward = _apertus_forward_patch
+    elif model_key == "smollm3":
+        from llm_depth_router.patches.smollm3 import _smollm3_forward_patch
+
+        SmolLM3Model = getattr(
+            importlib.import_module("transformers.models.smollm3.modeling_smollm3"),
+            "SmolLM3Model",
+        )
+        SmolLM3Model.forward = _smollm3_forward_patch
     elif model_key == "olmo3":
         from llm_depth_router.patches.olmo3 import _olmo3_forward_patch
 

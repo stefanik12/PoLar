@@ -19,6 +19,7 @@ SCAFFOLDS = {  # (prefill, chat-template kwargs) per model family
     "gemma4": ("The final answer is \\boxed{", {}),
     "plain": ("The final answer is \\boxed{", {}),
     "raw": ("The final answer is \\boxed{", {}),
+    "smollm3": ("The final answer is \\boxed{", {"enable_thinking": False}),
     "ministral3": ("[THINK][/THINK]The final answer is \\boxed{", {}),
     "ministral3_sys": ("The final answer is \\boxed{", {}),
 }
