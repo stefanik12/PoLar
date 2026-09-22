@@ -18,7 +18,7 @@ log "daemon start (check every ${CHECK_S}s)"
 while :; do
   # queue empty AND nothing of ours running -> everything is done; idle out
   if [ ! -s $Q ]; then
-    busy=$(ps -eo cmd | grep -cE "[l]abel_gen.py|[g]enerate_mcts.py|[e]val_mindskip.py|[t]raj_ladder.sh")
+    busy=$(pgrep -af "python scripts/|bash .*traj_ladder.sh" | grep -v forkserver | grep -cE "label_gen.py|generate_mcts.py|eval_mindskip.py|traj_ladder.sh")
     [ "$busy" -eq 0 ] && { log "queue empty and no work running -- daemon exits"; break; }
   fi
   for g in 0 1 2 3 4 5 6 7; do
