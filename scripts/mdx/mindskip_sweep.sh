@@ -5,6 +5,7 @@ export HF_HOME=/data/IKOU/experiments/0371_aimo/PoLar/hf_cache HF_HUB_OFFLINE=1 
 cd $HOME/PoLar
 O=$HOME/polar_out; S=$O/mindskip_status.txt
 log(){ echo "$(date +%m%d-%H:%M) [msk] $1" >> $S; }
+until grep -q ALL_MODELS_DONE $O/dl_baselines.log 2>/dev/null; do log "waiting for model downloads"; sleep 300; done
 MODELS="ds:deepseek-ai/DeepSeek-R1-Distill-Qwen-7B lm8:meta-llama/Llama-3.1-8B-Instruct min3:mistralai/Ministral-3-8B-Reasoning-2512 q3:Qwen/Qwen3-8B q35:Qwen/Qwen3.5-9B"
 Q=$HOME/tmp/msk_units.txt; LK=$Q.lock
 : > $Q

@@ -19,9 +19,10 @@ run_model(){ # TAG MODEL SCAFFOLD FORCE GPU_LIST
       --shard $i --num_shards $N >> $O/drllm_labels_$TAG/shard$i.log 2>&1 &
   done
 }
-run_model ds deepseek-ai/DeepSeek-R1-Distill-Qwen-7B r1 instruct 0 1 2
-run_model lm8 meta-llama/Llama-3.1-8B-Instruct none auto 3 4 5
-run_model q3 Qwen/Qwen3-8B qwen3 auto 6 7
+# 2 workers per GPU (measured ~84% util, 15/40GB) -> 16 workers over 8 GPUs
+run_model ds deepseek-ai/DeepSeek-R1-Distill-Qwen-7B r1 instruct 0 1 2 0 1 2
+run_model lm8 meta-llama/Llama-3.1-8B-Instruct none auto 3 4 5 3 4 5
+run_model q3 Qwen/Qwen3-8B qwen3 auto 6 7 6 7
 wait
 for t in ds lm8 q3; do log "$t labels: $(cat $O/drllm_labels_$t/labels.*.jsonl 2>/dev/null | wc -l) rows"; done
 log "DRLLM_LABELS_MDX_DONE"
