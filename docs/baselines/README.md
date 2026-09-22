@@ -13,6 +13,13 @@ Specs delivered by research agents (full texts in session task outputs, key deci
 - Patch polar/train.py split slices to fractional; add depths to polar/config.py; PM_SCAFFOLDS
   entries in generate_mcts.py for all families.
 - Cost: ~60-80 Blackwell-h/7-9B model paper-aligned; ~25h reduced. Gemma-26/31 ~3x.
+- BUDGET DECISION (Sep 22, measured): at 1000 q/diff x 100 rollouts the pilot ran ~2.7 evals/min/worker
+  under shared GPUs => ~17 days/model on gpu-2, ~5 days/model on 8 dedicated A100s. Cut to
+  **200 q/diff x 100 rollouts (~100k evals/model)**: rollout depth kept (drives path quality),
+  question count cut 5x. Predictor then trains on ~625 questions vs the paper's ~4130 --
+  MUST be stated in the writeup as a budget-reduced reproduction. Coverage priority if time is
+  short: Qwen3-8B (only roster model with published paper numbers) > DS-7B (program anchor) >
+  Gemma-31B (capability axis).
 
 ## Dr.LLM (2510.12773) baseline
 - Per-layer MLP routers (d->128->3 skip/exec/repeat, xavier/zero), windowed mean pool W=8,

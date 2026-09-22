@@ -1,5 +1,7 @@
 #!/bin/bash
-# PoLar-paper pools on mdx (reduced variant): DS-7B + Llama-3.1-8B, 8-way sharded.
+# PoLar-paper pools on mdx (BUDGET-REDUCED: 200 q/diff x 100 rollouts = ~100k evals/model;
+# paper-aligned would be 6607 q x 200 rollouts -- budget stated in the writeup).
+# DS-7B + Llama-3.1-8B, 8-way sharded.
 source $HOME/polar-venvs/tf5mdx/bin/activate
 export HF_HOME=/data/IKOU/experiments/0371_aimo/PoLar/hf_cache HF_HUB_OFFLINE=1 TMPDIR=$HOME/tmp PYTHONPATH=$HOME/PoLar TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 cd $HOME/PoLar
@@ -17,7 +19,7 @@ one_model(){ # TAG MODEL SCAFFOLD
         --problems "$P" --data_root $PR/$TAG --target_diff $d \
         --num_rollouts 100 --p_skip 0.12 --p_loop 0.15 --max_k 4 --max_r 4 \
         --length_penalty 0.2 --temperature 0 --max_new_tokens 32 --immediate \
-        --scaffold $SC --shard_id $g --num_shards 8 \
+        --scaffold $SC --shard_id $g --num_shards 8 --limit 200 \
         > $O/polar_${TAG}_d${d}_s${g}.log 2>&1 &
     done
     wait
