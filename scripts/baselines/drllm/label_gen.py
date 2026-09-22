@@ -28,6 +28,8 @@ here always uses the real model depth.
 Outputs per (dataset, shard):
   <out>/<dataset>_results.shard{K}of{N}.json   their JSON schema
   <out>/labels.<dataset>.shard{K}of{N}.jsonl   question -> per-layer y in {0,1,2}
+  <out>/ckpt.<dataset>.shard{K}of{N}.jsonl     append-only per-question resume
+                                               log (fsync'd; replayed on rerun)
 """
 import argparse
 import json
@@ -61,6 +63,7 @@ DATASET_QUOTAS = {     # frozen spec: 4k samples per model
     "dart-5": 1000,
 }
 TARGET_ACCURACY = 0.30  # their >=30% improved-cases replacement threshold
+CKPT_VERSION = 1        # per-question resume checkpoint schema
 
 
 @dataclass
@@ -351,68 +354,213 @@ def prepare_data(dataset_name: str, is_instruct: bool) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# their worker_evaluate loop (quota + >=30% improved replacement), per shard
+# their worker_evaluate loop (quota + >=30% improved replacement), per shard,
+# plus our per-question resume checkpoint (walltime kills lose nothing)
 # ---------------------------------------------------------------------------
 
+def _rng_state_to_json(state) -> List[Any]:
+    version, internal, gauss_next = state
+    return [int(version), [int(v) for v in internal], gauss_next]
+
+
+def _rng_state_from_json(obj) -> Tuple[Any, ...]:
+    version, internal, gauss_next = obj
+    return (int(version), tuple(int(v) for v in internal), gauss_next)
+
+
+def _ckpt_read(path: str, log) -> Tuple[Optional[Dict[str, Any]],
+                                        List[Dict[str, Any]]]:
+    """(meta, per-question records in qidx order, first occurrence wins).
+
+    Every complete record was flush()+fsync()ed, so at most the LAST line can
+    be torn by a kill; unparseable lines are dropped and their questions are
+    simply re-searched.
+    """
+    meta: Optional[Dict[str, Any]] = None
+    recs: List[Dict[str, Any]] = []
+    seen, n_bad = set(), 0
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                n_bad += 1
+                continue
+            if "_meta" in d:
+                meta = d["_meta"]
+                continue
+            if not isinstance(d.get("qidx"), int):
+                n_bad += 1
+                continue
+            if d["qidx"] in seen:
+                continue
+            seen.add(d["qidx"])
+            recs.append(d)
+    if n_bad:
+        log(f"  [ckpt] dropped {n_bad} unparseable line(s) from {path}")
+    recs.sort(key=lambda d: d["qidx"])
+    return meta, recs
+
+
+def _accumulate(local: Dict[str, Any], rec: Dict[str, Any],
+                required_samples: int) -> Tuple[bool, bool]:
+    """Fold ONE question outcome into `local`, exactly as their loop body does.
+
+    Returns (stop_slice, kept).  Pure: no model calls, no RNG, no I/O -- so
+    replaying the recorded outcomes in qidx order rebuilds `local` (including
+    the >=required_samples replace-first-non-improved regime) bit-for-bit.
+    """
+    local["visited_samples"] += 1
+    if not rec["mcts_correct"]:  # their is_train branch: keep solvable only
+        return False, False
+    if not rec["improved"] and len(local["improved_cases"]) >= required_samples:
+        return False, False
+    if len(local["improved_cases"]) < required_samples:
+        local["original_correct"].append(rec["original_correct"])
+        local["mcts_correct"].append(rec["mcts_correct"])
+        local["improved_cases"].append(rec["improved"])
+        local["path_lengths"].append(rec["path_length"])
+        local["unique_layers"].append(rec["unique_layers"])
+        local["best_path"].append(rec["best_path"])
+        local["good_paths"].append(rec["good_paths"])
+        local["best_response"].append(rec["best_response"])
+        local["questions"].append(rec["question"])
+    else:
+        fni = next((j for j, v in enumerate(local["improved_cases"]) if not v), None)
+        if fni is None:
+            return True, False
+        local["original_correct"][fni] = rec["original_correct"]
+        local["mcts_correct"][fni] = rec["mcts_correct"]
+        local["improved_cases"][fni] = rec["improved"]
+        local["path_lengths"][fni] = rec["path_length"]
+        local["unique_layers"][fni] = rec["unique_layers"]
+        local["best_path"][fni] = rec["best_path"]
+        local["good_paths"][fni] = rec["good_paths"]
+        local["best_response"][fni] = rec["best_response"]
+        local["questions"][fni] = rec["question"]
+    n = len(local["improved_cases"])
+    if n >= required_samples and sum(local["improved_cases"]) / n >= TARGET_ACCURACY:
+        return True, True
+    return False, True
+
+
 def run_slice(evaluator: PathEvaluator, samples: List[Dict[str, Any]],
-              required_samples: int, config: MCTSConfig, log) -> Dict[str, Any]:
+              required_samples: int, config: MCTSConfig, log,
+              ckpt_path: Optional[str] = None,
+              ckpt_meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Their worker_evaluate loop, with a per-question append-only checkpoint.
+
+    A slice is hours long; on a walltime kill everything in `local` used to be
+    lost.  Each searched question now appends one durable line to `ckpt_path`
+    holding its outcome plus the python RNG state and eval counter AFTER it,
+    so a rerun replays the accumulator, restores the RNG stream, and continues
+    at the first unsearched question -- producing outputs identical to an
+    uninterrupted run.
+    """
     local: Dict[str, Any] = {
         "original_correct": [], "mcts_correct": [], "improved_cases": [],
         "visited_samples": 0, "path_lengths": [], "unique_layers": [],
         "best_path": [], "best_response": [], "good_paths": [], "questions": [],
     }
     t0 = time.time()
-    for i, sample in enumerate(samples):
-        original_correct, _ = evaluator.evaluate_path(
-            sample["input"], sample["correct"], evaluator.default_path, config.dataset)
-        mcts = MCTS(
-            lambda p: evaluator.evaluate_path(sample["input"], sample["correct"],
-                                              p, config.dataset)[0],
-            evaluator.default_path, evaluator.num_layers, config)
-        best_paths = mcts.search(original_correct)
-        local["visited_samples"] += 1
-        is_correct = len(best_paths) > 0
-        if not is_correct:  # their is_train branch: only solvable samples are kept
-            continue
-        if not (float(is_correct) > original_correct) and \
-                len(local["improved_cases"]) >= required_samples:
-            continue
-        best_path = (sorted(best_paths, key=lambda p: (p.length, p.unique_layers))[0]
-                     if best_paths else evaluator.default_path)
-        if len(local["improved_cases"]) < required_samples:
-            local["original_correct"].append(int(original_correct > 0.5))
-            local["mcts_correct"].append(int(is_correct))
-            local["improved_cases"].append(float(is_correct) > original_correct)
-            local["path_lengths"].append(best_path.length)
-            local["unique_layers"].append(best_path.unique_layers)
-            local["best_path"].append(best_path.layers)
-            local["good_paths"].append([p.layers for p in best_paths])
-            local["best_response"].append(sample["correct"])
-            local["questions"].append(sample["input"])
-        else:
-            fni = next((j for j, v in enumerate(local["improved_cases"]) if not v), None)
-            if fni is None:
-                break
-            local["original_correct"][fni] = int(original_correct > 0.5)
-            local["mcts_correct"][fni] = int(is_correct)
-            local["improved_cases"][fni] = float(is_correct) > original_correct
-            local["path_lengths"][fni] = best_path.length
-            local["unique_layers"][fni] = best_path.unique_layers
-            local["best_path"][fni] = best_path.layers
-            local["good_paths"][fni] = [p.layers for p in best_paths]
-            local["best_response"][fni] = sample["correct"]
-            local["questions"][fni] = sample["input"]
+    done: set = set()
+    stop = False
 
-        n = len(local["improved_cases"])
-        if n and (i % 10 == 0 or n == required_samples):
-            log(f"  [{config.dataset}] visited={local['visited_samples']} kept={n}/"
-                f"{required_samples} improved={sum(local['improved_cases'])} "
-                f"evals={evaluator.n_evals} {time.time() - t0:.0f}s")
-        if n >= required_samples and \
-                sum(local["improved_cases"]) / n >= TARGET_ACCURACY:
-            log(f"  [{config.dataset}] reached target improved fraction "
-                f">= {TARGET_ACCURACY:.2f}")
-            break
+    if ckpt_path and os.path.exists(ckpt_path):
+        meta, recs = _ckpt_read(ckpt_path, log)
+        if meta is not None and ckpt_meta is not None:
+            bad = {k: (meta.get(k), v) for k, v in ckpt_meta.items()
+                   if meta.get(k) != v}
+            if bad:
+                raise SystemExit(
+                    f"[ckpt] {ckpt_path} was written under a different config "
+                    f"(key: ckpt_value vs now) {bad!r} -- move it aside before "
+                    f"rerunning")
+        last = None
+        for rec in recs:
+            done.add(rec["qidx"])
+            last = rec
+            stop, _ = _accumulate(local, rec, required_samples)
+            if stop:
+                break
+        if last is not None:
+            if "rng_state" in last:
+                random.setstate(_rng_state_from_json(last["rng_state"]))
+            if "n_evals" in last:
+                evaluator.n_evals = int(last["n_evals"])
+            log(f"  [{config.dataset}] resume: replayed {len(done)} question(s) "
+                f"from {os.path.basename(ckpt_path)} -- "
+                f"visited={local['visited_samples']} "
+                f"kept={len(local['improved_cases'])}/{required_samples} "
+                f"improved={sum(local['improved_cases'])} "
+                f"evals={evaluator.n_evals}"
+                + (" (slice already complete)" if stop else ""))
+
+    ckpt_f = None
+    if ckpt_path:
+        fresh = (not os.path.exists(ckpt_path)
+                 or os.path.getsize(ckpt_path) == 0)  # died before the header
+        ckpt_f = open(ckpt_path, "a")
+        if fresh and ckpt_meta is not None:
+            ckpt_f.write(json.dumps({"_meta": dict(ckpt_meta)}) + "\n")
+            ckpt_f.flush()
+            os.fsync(ckpt_f.fileno())
+    try:
+        for i, sample in enumerate(samples):
+            if stop:
+                break
+            if i in done:
+                continue
+            original_correct, _ = evaluator.evaluate_path(
+                sample["input"], sample["correct"], evaluator.default_path,
+                config.dataset)
+            mcts = MCTS(
+                lambda p: evaluator.evaluate_path(sample["input"], sample["correct"],
+                                                  p, config.dataset)[0],
+                evaluator.default_path, evaluator.num_layers, config)
+            best_paths = mcts.search(original_correct)
+            is_correct = len(best_paths) > 0
+            best_path = (sorted(best_paths, key=lambda p: (p.length, p.unique_layers))[0]
+                         if best_paths else evaluator.default_path)
+            rec = {
+                "qidx": i,
+                "question": sample["input"],
+                "kept": False,
+                "original_correct": int(original_correct > 0.5),
+                "mcts_correct": int(is_correct),
+                "improved": float(is_correct) > original_correct,
+                "best_path": best_path.layers,
+                "good_paths": [p.layers for p in best_paths],
+                "best_response": sample["correct"],
+                "path_length": best_path.length,
+                "unique_layers": best_path.unique_layers,
+                "original_reward": float(original_correct),
+            }
+            stop, rec["kept"] = _accumulate(local, rec, required_samples)
+            if ckpt_f is not None:
+                rec["n_evals"] = evaluator.n_evals
+                rec["rng_state"] = _rng_state_to_json(random.getstate())
+                ckpt_f.write(json.dumps(rec) + "\n")
+                ckpt_f.flush()
+                os.fsync(ckpt_f.fileno())
+
+            n = len(local["improved_cases"])
+            if n and (i % 10 == 0 or n == required_samples):
+                log(f"  [{config.dataset}] visited={local['visited_samples']} kept={n}/"
+                    f"{required_samples} improved={sum(local['improved_cases'])} "
+                    f"evals={evaluator.n_evals} {time.time() - t0:.0f}s")
+            if stop:
+                if n >= required_samples and \
+                        sum(local["improved_cases"]) / n >= TARGET_ACCURACY:
+                    log(f"  [{config.dataset}] reached target improved fraction "
+                        f">= {TARGET_ACCURACY:.2f}")
+                break
+    finally:
+        if ckpt_f is not None:
+            ckpt_f.close()
     return local
 
 
@@ -437,12 +585,20 @@ def main(argv=None):
     ap.add_argument("--random_prob", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--quota_frac", type=float, default=1.0,
-                    help="scale all dataset quotas (budget-reduced runs)")
+    ap.add_argument("--quota_scale", type=float, default=None,
+                    help="multiply every DATASET_QUOTAS value (round, min 1) for "
+                    "budget-reduced runs; recorded in the results/labels metadata")
+    ap.add_argument("--quota_frac", type=float, default=None,
+                    help="deprecated alias for --quota_scale")
     ap.add_argument("--limit", type=int, default=None,
                     help="cap on source samples per slice (smoke tests)")
     ap.add_argument("--grader_timeout", type=int, default=15)
     args = ap.parse_args(argv)
+    if (args.quota_scale is not None and args.quota_frac is not None
+            and args.quota_scale != args.quota_frac):
+        ap.error("--quota_scale and its deprecated alias --quota_frac disagree")
+    quota_scale = (args.quota_scale if args.quota_scale is not None else
+                   (args.quota_frac if args.quota_frac is not None else 1.0))
 
     log = lambda *a: print(*a, flush=True)
     os.makedirs(args.out_dir, exist_ok=True)
@@ -469,11 +625,12 @@ def main(argv=None):
         tag = f"shard{args.shard}of{args.num_shards}"
         res_path = os.path.join(args.out_dir, f"{ds}_results.{tag}.json")
         lab_path = os.path.join(args.out_dir, f"labels.{ds}.{tag}.jsonl")
+        ckpt_path = os.path.join(args.out_dir, f"ckpt.{ds}.{tag}.jsonl")
         if os.path.exists(res_path):
             log(f"[{ds}] {res_path} exists -- skipping slice")
             continue
 
-        quota = max(1, int(round(DATASET_QUOTAS[ds] * args.quota_frac)))
+        quota = max(1, int(round(DATASET_QUOTAS[ds] * quota_scale)))
         required = math.ceil(quota / args.num_shards)
         all_samples = prepare_data(ds, is_instruct)
         if args.limit is not None:
@@ -495,8 +652,21 @@ def main(argv=None):
                             length_penalty=args.length_penalty,
                             random_prob=args.random_prob,
                             model_name=args.model_path, dataset=ds)
+        # resume key: anything that changes what the recorded outcomes MEAN
+        ckpt_meta = {
+            "ckpt_version": CKPT_VERSION, "model_path": args.model_path,
+            "dataset": ds, "shard": args.shard, "num_shards": args.num_shards,
+            "required_samples": required, "quota_scale": quota_scale,
+            "num_simulations": config.num_simulations,
+            "exploration_constant": config.exploration_constant,
+            "length_penalty": config.length_penalty,
+            "random_prob": config.random_prob, "scaffold": args.scaffold,
+            "is_instruct": is_instruct, "num_layers": L, "seed": args.seed,
+            "limit": args.limit, "n_candidates": len(mine),
+        }
         t0 = time.time()
-        local = run_slice(evaluator, mine, required, config, log)
+        local = run_slice(evaluator, mine, required, config, log,
+                          ckpt_path=ckpt_path, ckpt_meta=ckpt_meta)
 
         n = len(local["best_path"]) or 1
         results = {
@@ -510,7 +680,7 @@ def main(argv=None):
             "scaffold": args.scaffold, "is_instruct": is_instruct,
             "num_layers": L, "seed": args.seed,
             "shard": args.shard, "num_shards": args.num_shards,
-            "required_samples": required,
+            "required_samples": required, "quota_scale": quota_scale,
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             "wall_s": round(time.time() - t0, 1),
             "n_evals": evaluator.n_evals,
@@ -544,6 +714,7 @@ def main(argv=None):
                     "improved": bool(imp),
                     "model_path": args.model_path,
                     "scaffold": args.scaffold, "is_instruct": is_instruct,
+                    "quota_scale": quota_scale,
                 }) + "\n")
         log(f"[{ds}] kept {len(local['best_path'])} samples "
             f"({sum(local['improved_cases'])} improved), "

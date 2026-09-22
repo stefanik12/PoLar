@@ -187,7 +187,10 @@ class PathModel:
         # Per-path-position KV-cache slots: required for paths with repeated
         # ("looped") layer indices, a no-op side effect for monotonic paths.
         self.model.model.loop_safe = True
-        self.depth = int(self.model.config.num_hidden_layers)
+        _c = self.model.config
+        # multimodal wrappers (Ministral/Mistral3, Gemma-4) nest it under text_config
+        self.depth = int(getattr(_c, "num_hidden_layers", 0)
+                         or _c.text_config.num_hidden_layers)
         self.letter_ids = None
         if self.choice_letters:
             import arc_mc
