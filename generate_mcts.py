@@ -480,6 +480,10 @@ def process_problem(pm: PathModel, checker: AnswerChecker, pid: str, question: s
                     prior.append(json.loads(line))
                 except json.JSONDecodeError:
                     pass  # tolerate a torn last line from a hard kill
+    if ckpt_path:
+        # problem ids can be path-like (e.g. rebuilt DART "MATH/train/prealgebra/513.json"),
+        # so the per-problem checkpoint needs its parent directories created
+        os.makedirs(os.path.dirname(ckpt_path), exist_ok=True)
     ckpt_sink = open(ckpt_path, "a") if ckpt_path else None
 
     def on_eval(rec: Dict[str, Any]) -> None:
