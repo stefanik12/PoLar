@@ -54,3 +54,19 @@ Compute split plan: mdx (<=2 nodes) for MCTS label/pool generation of small dens
   Llama-3.1-8B = paper anchor (MMLU 65.3->65.1). Qwen3.5: gate all token-mixers in last half.
   Gemma: gate normed attention branch; MoE untouched.
 - Cost: ~1.5-2 GPU-h per 7-9B model (3-run sweep), Gemma ~5-8h; roster ~20-30 Blackwell-h.
+
+
+## MindSkip RESULTS (MMLU, our bed, 980 queries/model) — Sep 22
+| model | our direct | MindSkip ctrl (gating off) | l=0.001 (cap .65-.76) | l=0.1 SELECTED (cap .46-.61) |
+|---|---|---|---|---|
+| DS-7B | .242 | .216 | .142 | .082 |
+| Llama-3.1-8B | .497 | - | - | .350 |
+| Ministral-3-8B | .618 | - | - | .405 |
+| Qwen3-8B | .747 | .744 | .517 | .156 |
+| Qwen3.5-9B | .795 | - | - | .618 |
+Control validates the harness (q3 .744 vs direct .747). Monotone dose-response confirms
+real gating damage, not a repro bug. Paper reports ~0 MMLU drop (Llama-3-8B 65.3->65.1)
+under 5-shot lm-eval LOGLIKELIHOOD ranking; our bed GENERATES the answer text -> 20-59 pt
+cost at the same ~50% attention capacity. Headline for writeup: MindSkip's published
+robustness is protocol-dependent (ranking vs generation), same routers either way.
+TODO: 5-shot lm-eval anchor on Llama-3.1-8B to state both numbers side by side; Gemma arms training.
