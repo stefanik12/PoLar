@@ -70,3 +70,12 @@ under 5-shot lm-eval LOGLIKELIHOOD ranking; our bed GENERATES the answer text ->
 cost at the same ~50% attention capacity. Headline for writeup: MindSkip's published
 robustness is protocol-dependent (ranking vs generation), same routers either way.
 TODO: 5-shot lm-eval anchor on Llama-3.1-8B to state both numbers side by side; Gemma arms training.
+
+### MindSkip Gemma capacity caveat (Sep 22)
+gm31 trained: realized capacity **.745** (val CE 2.434); gm26 tracking ~.83 at step 34/77.
+Both ABOVE the paper's ~.5 target band that the five small models hit (.46-.61) -- consistent
+with the trainer's warning that under tf5.15.1 gradient checkpointing the capacity-loss
+gradient path is inert (capacity then moves only via CE). Consequence: the Gemma arms are
+MILD-gating, not capacity-matched to the others. Resolution: report realized capacity beside
+every accuracy (already logged per row), and queue a capacity-matched Gemma variant
+(higher lambda and/or no checkpointing) before drawing any Gemma-vs-small-model conclusion.
