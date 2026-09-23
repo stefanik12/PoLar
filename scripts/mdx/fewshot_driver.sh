@@ -67,7 +67,10 @@ import json; m=json.load(open('$FS/needed_$T.json')); print(' '.join(str(x) for 
     ${IDEVARG:+--id_ev_dir $FS/${T}_ev_ident} >> $S 2>&1
   # --- PoLar train + arm
   local CK
-  if [ ! -f $FS/polar_ckpt_$T/.done ]; then
+  CK=$(find $FS/polar_ckpt_$T -name "*.pt" 2>/dev/null | head -1)
+  # a saved .pt is the real success signal: run_polar's POST-train in-distribution
+  # eval may crash (Gemma MoE OOM / tf5 quirks) AFTER the checkpoint is written
+  if [ -z "$CK" ] && [ ! -f $FS/polar_ckpt_$T/.done ]; then
     python run_polar.py --model_path "$M" --data_root $FS/polar_data --save_dir $FS/polar_ckpt_$T \
       --num_epochs 10 --batch_size 128 --learning_rate 5e-4 --seed 42 \
       --max_paths_per_sample 50 --target_diff 1 > $FS/polar_train_$T.log 2>&1 \
