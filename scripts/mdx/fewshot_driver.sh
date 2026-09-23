@@ -5,7 +5,7 @@
 # Every stage idempotent: guarded by output existence; compare_programs resumes rows.
 R=/data/llmc-michal/PP2
 source $R/venv-tf5/bin/activate
-export HF_HOME=$R/hf HF_HUB_OFFLINE=1 PYTHONPATH=$R/PoLar TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
+export HF_HOME=$R/hf HF_HUB_OFFLINE=1 PYTHONPATH=$R/PoLar TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 cd $R/PoLar
 O=$R/out; FS=$O/fs; mkdir -p $FS
 S=$FS/status.txt
@@ -20,7 +20,7 @@ cfg(){ # tag -> MODEL DEPTH SEARCH SCAF SYS SAMP EVROOT CHUNK
     min3) M=mistralai/Ministral-3-8B-Reasoning-2512; D=34; SD=$O/min3_mcts_redo; SC=ministral3_sys; SYS="$SYS_MIN3";SAMP="--temperature|0.7|--top_p|0.95";              EVR=$FS; CH="";;
     q3)   M=Qwen/Qwen3-8B;                           D=36; SD=$O/mcts_q3;        SC=qwen3;          SYS="";         SAMP="--temperature|0.7|--top_p|0.8|--top_k|20";    EVR=$FS; CH="";;
     q35)  M=Qwen/Qwen3.5-9B;                         D=32; SD=$O/mmlu_mcts_q35;  SC=qwen3;          SYS="";         SAMP="--temperature|0.7|--top_p|0.8|--top_k|20";    EVR=$FS; CH="";;
-    gm26) M=google/gemma-4-26B-A4B-it;               D=30; SD=$O/gm26_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature|1.0|--top_p|0.95|--top_k|64";   EVR=$O;  CH=512;;
+    gm26) M=google/gemma-4-26B-A4B-it;               D=30; SD=$O/gm26_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature|1.0|--top_p|0.95|--top_k|64";   EVR=$O;  CH=128;;
     gm31) M=google/gemma-4-31B-it;                   D=60; SD=$O/gm31_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature|1.0|--top_p|0.95|--top_k|64";   EVR=$O;  CH="";;
   esac
 }
