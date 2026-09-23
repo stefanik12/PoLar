@@ -143,15 +143,21 @@ def _online_eval_math_single(
 
     # Apply depth-router custom path
     setup_custom_path(model, transition)
+    # tf5: DynamicCache preallocates per ORIGINAL layer index, so skipped/looped
+    # paths desync cache vs attention mask -> run non-identity paths cache-free
+    # (exact under the layer patch; identity keeps the fast cached path).
+    _D = int(getattr(model.config, "num_hidden_layers", 0)
+             or model.config.text_config.num_hidden_layers)
+    _gkw = {} if list(transition) == list(range(_D)) else {"use_cache": False}
 
     # Generation
     if _is_qwen3_model_path(model_path):
         text = _qwen3_apply_chat_template(tokenizer, input_text)
         model_inputs = tokenizer([text], return_tensors="pt").to(model.device)
         if temperature > 0:
-            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature))
+            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature), **_gkw)
         else:
-            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=False)
+            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=False, **_gkw)
         output_ids = generated_ids[0][len(model_inputs.input_ids[0]):].tolist()
         _thinking, content = _qwen3_split_thinking(output_ids, tokenizer)
         answer_part = content.strip()
@@ -159,9 +165,9 @@ def _online_eval_math_single(
         text = _qwen15_moe_apply_chat_template(tokenizer, input_text)
         model_inputs = tokenizer([text], return_tensors="pt").to(model.device)
         if temperature > 0:
-            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature))
+            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature), **_gkw)
         else:
-            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=False)
+            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=False, **_gkw)
         new_token_ids = [
             output_ids[len(input_ids):]
             for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
@@ -171,9 +177,9 @@ def _online_eval_math_single(
         text = _qwen25_apply_chat_template(tokenizer, input_text)
         model_inputs = tokenizer([text], return_tensors="pt").to(model.device)
         if temperature > 0:
-            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature))
+            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature), **_gkw)
         else:
-            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=False)
+            generated_ids = model.generate(**model_inputs, max_new_tokens=int(max_new_tokens), do_sample=False, **_gkw)
         new_token_ids = [
             output_ids[len(input_ids):]
             for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
@@ -182,9 +188,9 @@ def _online_eval_math_single(
     else:
         inputs = tokenizer(input_text, return_tensors="pt").to(model.device)
         if temperature > 0:
-            outputs = model.generate(**inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature))
+            outputs = model.generate(**inputs, max_new_tokens=int(max_new_tokens), do_sample=True, temperature=float(temperature), **_gkw)
         else:
-            outputs = model.generate(**inputs, max_new_tokens=int(max_new_tokens), do_sample=False)
+            outputs = model.generate(**inputs, max_new_tokens=int(max_new_tokens), do_sample=False, **_gkw)
         pred_answer = tokenizer.decode(outputs[0], skip_special_tokens=True).strip()
         answer_part = pred_answer.split("Answer:")[-1].strip()
 
