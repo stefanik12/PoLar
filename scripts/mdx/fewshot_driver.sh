@@ -15,13 +15,13 @@ SYS_MIN3="You are a helpful assistant. Answer the question directly and concisel
 
 cfg(){ # tag -> MODEL DEPTH SEARCH SCAF SYS SAMP EVROOT CHUNK
   case $1 in
-    ds)   M=deepseek-ai/DeepSeek-R1-Distill-Qwen-7B; D=28; SD=$O/mcts_ds;        SC=r1;             SYS="";         SAMP="--temperature 0.6 --top_p 0.95";              EVR=$FS; CH="";;
-    lm8)  M=meta-llama/Llama-3.1-8B-Instruct;        D=32; SD=$O/lm8_mcts;       SC=plain;          SYS="$SYS_LM8"; SAMP="--temperature 0.6 --top_p 0.9";               EVR=$O;  CH="";;
-    min3) M=mistralai/Ministral-3-8B-Reasoning-2512; D=34; SD=$O/min3_mcts_redo; SC=ministral3_sys; SYS="$SYS_MIN3";SAMP="--temperature 0.7 --top_p 0.95";              EVR=$FS; CH="";;
-    q3)   M=Qwen/Qwen3-8B;                           D=36; SD=$O/mcts_q3;        SC=qwen3;          SYS="";         SAMP="--temperature 0.7 --top_p 0.8 --top_k 20";    EVR=$FS; CH="";;
-    q35)  M=Qwen/Qwen3.5-9B;                         D=32; SD=$O/mmlu_mcts_q35;  SC=qwen3;          SYS="";         SAMP="--temperature 0.7 --top_p 0.8 --top_k 20";    EVR=$FS; CH="";;
-    gm26) M=google/gemma-4-26B-A4B-it;               D=30; SD=$O/gm26_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature 1.0 --top_p 0.95 --top_k 64";   EVR=$O;  CH=512;;
-    gm31) M=google/gemma-4-31B-it;                   D=60; SD=$O/gm31_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature 1.0 --top_p 0.95 --top_k 64";   EVR=$O;  CH="";;
+    ds)   M=deepseek-ai/DeepSeek-R1-Distill-Qwen-7B; D=28; SD=$O/mcts_ds;        SC=r1;             SYS="";         SAMP="--temperature|0.6|--top_p|0.95";              EVR=$FS; CH="";;
+    lm8)  M=meta-llama/Llama-3.1-8B-Instruct;        D=32; SD=$O/lm8_mcts;       SC=plain;          SYS="$SYS_LM8"; SAMP="--temperature|0.6|--top_p|0.9";               EVR=$O;  CH="";;
+    min3) M=mistralai/Ministral-3-8B-Reasoning-2512; D=34; SD=$O/min3_mcts_redo; SC=ministral3_sys; SYS="$SYS_MIN3";SAMP="--temperature|0.7|--top_p|0.95";              EVR=$FS; CH="";;
+    q3)   M=Qwen/Qwen3-8B;                           D=36; SD=$O/mcts_q3;        SC=qwen3;          SYS="";         SAMP="--temperature|0.7|--top_p|0.8|--top_k|20";    EVR=$FS; CH="";;
+    q35)  M=Qwen/Qwen3.5-9B;                         D=32; SD=$O/mmlu_mcts_q35;  SC=qwen3;          SYS="";         SAMP="--temperature|0.7|--top_p|0.8|--top_k|20";    EVR=$FS; CH="";;
+    gm26) M=google/gemma-4-26B-A4B-it;               D=30; SD=$O/gm26_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature|1.0|--top_p|0.95|--top_k|64";   EVR=$O;  CH=512;;
+    gm31) M=google/gemma-4-31B-it;                   D=60; SD=$O/gm31_mcts;      SC=gemma4;         SYS="";         SAMP="--temperature|1.0|--top_p|0.95|--top_k|64";   EVR=$O;  CH="";;
   esac
 }
 sysarg(){ [ -n "$SYS" ] && printf -- '--system_prompt|%s' "$SYS"; }
