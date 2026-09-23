@@ -41,11 +41,22 @@ if REPO_ROOT not in sys.path:
 
 
 def _load_qn():
-    """The bed's answer normalization, imported from its canonical definition."""
+    """The bed's answer normalization, from its canonical definition when present.
+
+    Falls back to an inline copy so the driver runs on hosts that carry only the
+    baseline scripts (the analysis tree is not part of the compute payload).
+    Both paths MUST stay byte-identical in behaviour -- verified by the assert.
+    """
+    def _inline(s):
+        return " ".join(str(s or "").split()).strip().strip("'\"[]").rstrip(".").lower()
     p = os.path.join(REPO_ROOT, "scripts", "analysis", "variants.py")
+    if not os.path.isfile(p):
+        return _inline
     spec = importlib.util.spec_from_file_location("_polar_bed_variants", p)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    for probe in ("  Paris. ", "'x'", "[A] b.", "", None):
+        assert mod.qn(probe) == _inline(probe), f"qn drift on {probe!r}"
     return mod.qn
 
 
