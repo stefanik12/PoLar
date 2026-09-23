@@ -88,7 +88,7 @@ import json; m=json.load(open('$FS/needed_$T.json')); print(' '.join(str(x) for 
     python scripts/baselines/drllm/features.py --model_path "$M" \
       --labels $FS/drllm_$T/labels.mmlu_fewshot.$T.jsonl --out_dir $FS/drllm_$T/feat \
       > $FS/drllm_$T/feat.log 2>&1 \
-    && python scripts/baselines/drllm/train_router.py --features $FS/drllm_$T/feat \
+    && python scripts/baselines/drllm/train_router.py --features $(ls $FS/drllm_$T/feat/features.*.pt | head -1) \
       --out_dir $FS/drllm_$T/router > $FS/drllm_$T/train.log 2>&1 \
       && log "$T drllm router trained" || log "$T drllm TRAIN FAILED"
   fi
