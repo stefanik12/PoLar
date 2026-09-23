@@ -26,7 +26,11 @@ class PolarPredictor(nn.Module):
         self.num_layers = num_layers
         self.d_model = d_model
 
-        self.embedding_model = AutoModel.from_pretrained(embedding_model_name)
+        # transformers 5.x honours the checkpoint's torch_dtype (bf16 here) where 4.x
+        # defaulted to fp32; the predictor head/encoder are fp32, so pin the frozen
+        # embedder to fp32 to keep release-identical numerics.
+        self.embedding_model = AutoModel.from_pretrained(
+            embedding_model_name, torch_dtype=torch.float32)
         self.embedding_tokenizer = AutoTokenizer.from_pretrained(embedding_model_name, padding_side="left")
         for p in self.embedding_model.parameters():
             p.requires_grad = False
