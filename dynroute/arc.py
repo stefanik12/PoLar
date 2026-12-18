@@ -1,0 +1,465 @@
+"""Textual ARC-AGI-1 (paper §4.2, Table 2, Appendix C): the bed, forced-choice scoring, the program pool,
+per-task fitting and the 15-member vote, as they ran for DeepSeek-R1-Distill-Qwen-7B.
+
+Bed (`bed`, `fit_items`; was prep_arc.py / prep_arc_fitdemos.py, defaults as run). Each ARC-AGI-1 task with
+every grid <= 200 cells becomes a 4-way multiple choice: the test output plus three distractor grids derived
+from it (geometric, colour, corruption, "plausible wrong rule" families, drawn round-robin). The question is
+the ARC-VL text prompt with grids as Python lists. As it ran: no colour legend (the paper says there is one).
+Each item stores 3 option orderings `variants` (gold in a different slot each) and 3 further orderings
+`verify_variants` (disjoint, used as held-out orderings). 262/400 training and 177/400 evaluation tasks pass.
+Fit items: each demonstration in turn is the query with the other demonstrations as context (at most 4 per
+task), 8 orderings each (gold twice in every slot). `bed`/`fit_items` reproduce data/arc1-*.jsonl byte for
+byte (checks/check_arc_bed.py).
+
+Scoring (`forced_choice`, `score`; was arc_mc.py). Immediate prompt with the "r1" scaffold; ONE forward pass,
+the answer is the arg-max over the four letter tokens at the answer position; P(gold) is the softmax over those
+four logits (the ARC fitness term of Eq. 1). A task counts as correct only if the gold is picked under all k=3
+orderings. As it ran, the plain pass stops at the first miss (`picks` then holds fewer than 3 letters), the
+evidence pass (`full=True`) scores every ordering. `score_cot` is the CoT arm: greedy reasoning up to a token
+budget, letter (or grid) from the last \\boxed{}, else budget forcing.
+
+Pool (`search_task`, `discovered`, `motif_programs`, `pool`; was generate_mcts.py --task arc_mc,
+analyze_arc_mcts.py --routes_out, make_arc_pool.py). MCTS on the 262 training tasks (150 programs per task,
+reward = correct on all 3 orderings - .2 x executed length / 28); `discovered` = the 40 most frequent
+programs the search called valid (raw search labels: NOT the held-out-verified ones, although Appendix C says
+"verified"); `pool` = standard pass + 56 motif-designed programs + those 40 minus one duplicate = 96 routes
+(95 programs). Reproduces routes_arc.json / pool_arc_oneshot.json exactly (checks/check_arc_search.py).
+
+Fitting and voting on the evaluation split (`select`, `vote15`; was analyze_fitdemos.py and the Aug-20
+/tmp/arcrepro/arc_ensemble.py, recovered verbatim from the session transcript). Evidence = P(gold) per
+(fit item, ordering) cell for every pool program. Program = the program with the highest mean P(gold) over
+all cells (identity excluded). Vote15 = the recipe in `vote15` (bagged halves of the cells, not the
+"8-of-10 demonstration subsets" of the MMLU vote); as it ran it checks only the orderings that the first pool
+program's truncated test record reached, which inflates it (see `vote15`).
+Checks: checks/check_arc_bed.py, check_arc_search.py, check_arc_vote.py (CPU, local), check_arc_readout.py
+(CPU, needs the model).
+"""
+import io
+import json
+import math
+import os
+import random
+import re
+import tarfile
+import urllib.request
+from collections import Counter
+
+from .prompts import render
+
+TARBALL = "https://github.com/fchollet/ARC-AGI/archive/refs/heads/master.tar.gz"
+PROMPT_HEAD = ("I will provide you with several input and output matrices. You need to "
+               "find the matrix-changing rule from it and apply it to the new input.")
+LETTERS = "ABCDEFGH"
+D = 28                        # DeepSeek-R1-Distill-Qwen-7B layers
+
+# ---------------------------------------------------------------------------------------------------------
+# bed construction (prep_arc.py, prep_arc_fitdemos.py)
+# ---------------------------------------------------------------------------------------------------------
+
+
+def fetch_tasks(split, src=None):
+    """[(task id, task json)] of ARC-AGI-1 `split` ('training'/'evaluation'), sorted by id. `src`: a local
+    checkout's data/ dir (env ARC_AGI_DIR); otherwise the public repository tarball (~300 KB) is read in memory."""
+    src = src or os.environ.get("ARC_AGI_DIR")
+    if src:
+        d = os.path.join(src, split)
+        return [(n[:-5], json.load(open(os.path.join(d, n)))) for n in sorted(os.listdir(d)) if n.endswith(".json")]
+    with tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(TARBALL, timeout=120).read())) as tf:
+        out = [(m.name.split("/")[3][:-5], json.load(tf.extractfile(m))) for m in tf.getmembers()
+               if m.isfile() and m.name.split("/")[1:3] == ["data", split]]
+    return sorted(out)
+
+
+cells = lambda g: len(g) * len(g[0]) if g and g[0] else 0
+shape = lambda g: [len(g), len(g[0]) if g and g[0] else 0]
+
+
+def _swap_colors(g):
+    """Swap the two most frequent non-zero colours (any two if fewer)."""
+    cnt = Counter(v for row in g for v in row)
+    nz = [c for c, _ in cnt.most_common() if c != 0]
+    pool = nz if len(nz) >= 2 else [c for c, _ in cnt.most_common()]
+    if len(pool) < 2:
+        return None
+    a, b = pool[:2]
+    return [[b if v == a else a if v == b else v for v in row] for row in g]
+
+
+def _recolor(g, rng, palette=None):
+    """Replace one present colour by an absent one (from the task's palette if given: the tight variant)."""
+    present = sorted({v for row in g for v in row})
+    src = [c for c in present if c != 0] or present
+    cand = [c for c in (palette or range(10)) if c not in present]
+    if not cand or not src:
+        return None
+    a, b = rng.choice(src), rng.choice(cand)
+    return [[b if v == a else v for v in row] for row in g]
+
+
+def _corrupt(g, rng, frac=.06, cap=None):
+    """Change round(frac x cells) cells (at least 1, at most `cap`) to another colour present in the grid."""
+    present = sorted({v for row in g for v in row})
+    if len(present) < 2:
+        return None
+    n = max(1, round(frac * cells(g)))
+    n = min(n, cap) if cap else n
+    out, idx, changed = [list(r) for r in g], [(r, c) for r in range(len(g)) for c in range(len(g[0]))], 0
+    rng.shuffle(idx)
+    for r, c in idx:
+        out[r][c] = rng.choice([v for v in present if v != out[r][c]])
+        changed += 1
+        if changed >= n:
+            break
+    return out
+
+
+def distractors(gold, test_in, demo_outputs, rng, n=3, tight=False, palette=None):
+    """[(grid, kind)]: up to n distinct wrong grids, one per family before any family gives a second.
+    The random draws happen in this order: recolour, corrupt, corrupt2, then one shuffle per family."""
+    sq = len(gold) == len(gold[0])
+    fams = [[("flip_h", [r[::-1] for r in gold]), ("flip_v", [list(r) for r in gold[::-1]]),
+             ("rot180", [r[::-1] for r in gold[::-1]])]
+            + ([("transpose", [list(r) for r in zip(*gold)]), ("rot90", [list(r) for r in zip(*gold[::-1])])] if sq else [])]
+    colour = [("swap_colors", _swap_colors(gold)), ("recolor", _recolor(gold, rng, palette if tight else None))]
+    corrupt = [("corrupt", _corrupt(gold, rng, cap=4 if tight else None)),
+               ("corrupt2", _corrupt(gold, rng, .12, cap=4 if tight else None))]
+    fams += [[(k, v) for k, v in colour if v is not None], [(k, v) for k, v in corrupt if v is not None],
+             [("copy_input", [list(r) for r in test_in])]
+             + [("demo_output", [list(r) for r in d]) for d in demo_outputs if shape(d) == shape(gold)]]
+    for f in fams:
+        rng.shuffle(f)
+    seen, picked = {json.dumps(gold)}, []
+    for rnd in range(max(len(f) for f in fams)):
+        for f in fams:
+            if rnd < len(f) and len(picked) < n and json.dumps(f[rnd][1]) not in seen:
+                seen.add(json.dumps(f[rnd][1]))
+                picked.append((f[rnd][1], f[rnd][0]))
+        if len(picked) >= n:
+            break
+    return picked[:n]
+
+
+def question(demos, test_in, options):
+    """The ARC-VL text prompt with lettered options (grids as str() of the nested list)."""
+    lines = [PROMPT_HEAD, ""]
+    for i, (a, b) in enumerate(demos, 1):
+        lines += [f"Example Input {i}: {a}", f"Example Output {i}: {b}"]
+    lines += ["", f"New Input: {test_in}", "", "Which of the following is the correct output matrix for the New Input?"]
+    lines += [f"{L}. {g}" for L, g in zip(LETTERS, options)]
+    letters = ", ".join(LETTERS[:len(options) - 1]) + f", or {LETTERS[len(options) - 1]}"
+    return "\n".join(lines + ["", f"Answer with the letter ({letters}) of the correct output matrix."])
+
+
+def bed(split, tasks, max_cells=200, tight=False, seed=17, n_opt=4):
+    """The 3-demonstration MC items (data/arc1-{train,eval}-mc[-t].jsonl)."""
+    prefix, recs = "arc1t" if split == "training" else "arc1e", []
+    for tid, task in tasks:
+        demos = [(p["input"], p["output"]) for p in task["train"]]
+        test_in, gold = task["test"][0]["input"], task["test"][0]["output"]
+        grids = [g for pair in demos for g in pair] + [test_in, gold]
+        if max(cells(g) for g in grids) > max_cells:
+            continue
+        rng = random.Random(f"{seed}:{tid}")
+        dis = distractors(gold, test_in, [d[1] for d in demos], rng, n_opt - 1, tight,
+                          sorted({v for g in grids for row in g for v in row}))
+        if len(dis) < n_opt - 1:
+            continue
+        used = set()
+
+        def variant(slot):
+            others = [g for g, _ in dis]
+            rng.shuffle(others)
+            opts = others[:slot] + [gold] + others[slot:]
+            return opts, {"question": question(demos, test_in, opts), "answer": LETTERS[slot]}
+
+        slots, variants = rng.sample(range(n_opt), 3), []
+        for s in slots:
+            opts, v = variant(s)
+            used.add(json.dumps(opts))
+            variants.append(v)
+        order, verify, tries = [s for s in range(n_opt) if s not in slots] + slots, [], 0
+        while len(verify) < 3 and tries < 200:       # held-out orderings: never one of the 3 above
+            tries += 1
+            opts, v = variant(order[len(verify) % len(order)])
+            if json.dumps(opts) not in used:
+                used.add(json.dumps(opts))
+                verify.append(v)
+        recs.append({"id": f"{prefix}-{tid}", "question": variants[0]["question"], "answer": variants[0]["answer"],
+                     "variants": variants, "verify_variants": verify, "task_id": tid, "n_demos": len(demos),
+                     "gold_shape": shape(gold), "max_grid_cells": max(cells(g) for g in grids),
+                     "distractor_kinds": [k for _, k in dis]})
+    return recs
+
+
+def fit_items(tasks, keep, prefix="arc1e", n_var=8, max_demos=4, seed=17, n_opt=4):
+    """Leave-one-demonstration-out fit items for the tasks in `keep` (data/arc1-fitdemos-eval.jsonl):
+    demonstration i is the query, the others are the context; n_var orderings, gold in each slot n_var/4 times."""
+    recs = []
+    for tid, task in sorted(t for t in tasks if t[0] in keep):
+        demos = [(p["input"], p["output"]) for p in task["train"]]
+        grids = [g for pair in demos for g in pair] + [task["test"][0]["input"], task["test"][0]["output"]]
+        palette = sorted({v for g in grids for row in g for v in row})
+        for i, (q_in, gold) in enumerate(demos[:max_demos] if len(demos) >= 2 else []):
+            ctx, rng = demos[:i] + demos[i + 1:], random.Random(f"{seed}:{tid}:fit{i}")
+            dis = distractors(gold, q_in, [d[1] for d in ctx], rng, n_opt - 1, False, palette)
+            if len(dis) < n_opt - 1:
+                continue
+            slots = (list(range(n_opt)) * ((n_var + n_opt - 1) // n_opt))[:n_var]
+            rng.shuffle(slots)
+            used, variants = set(), []
+            for slot in slots:
+                for _ in range(200):                  # as it ran: after 200 tries a repeated ordering is kept
+                    others = [g for g, _ in dis]
+                    rng.shuffle(others)
+                    opts = others[:slot] + [gold] + others[slot:]
+                    if json.dumps(opts) not in used:
+                        used.add(json.dumps(opts))
+                        break
+                variants.append({"question": question(ctx, q_in, opts), "answer": LETTERS[slot]})
+            recs.append({"id": f"{prefix}-{tid}-fit{i}", "task_id": tid, "role": f"fit{i}",
+                         "question": variants[0]["question"], "answer": variants[0]["answer"], "variants": variants,
+                         "n_ctx_demos": len(ctx), "gold_shape": shape(gold), "distractor_kinds": [k for _, k in dis]})
+    return recs
+
+
+# ---------------------------------------------------------------------------------------------------------
+# forced-choice and CoT scoring (arc_mc.py); model code, needs torch
+# ---------------------------------------------------------------------------------------------------------
+
+COT_FORCE = "\n</think>\n\nThe final answer is \\boxed{"
+
+
+def letter_ids(tok, letters="ABCD"):
+    return [tok.encode(L, add_special_tokens=False)[0] for L in letters]
+
+
+def forced_choice(model, tok, q, path, letters="ABCD"):
+    """(chosen letter, probabilities over the letters) of one forward pass of `path`, no KV cache."""
+    import torch
+    from .programs import run_program
+    with run_program(model, path), torch.no_grad():
+        ids = tok(render(tok, q, "r1"), return_tensors="pt").input_ids.to(model.device)
+        row = model(input_ids=ids, use_cache=False).logits[0, -1].float()
+    vals = [float(row[i]) for i in letter_ids(tok, letters)]
+    z = [math.exp(v - max(vals)) for v in vals]
+    return letters[vals.index(max(vals))], [x / sum(z) for x in z]
+
+
+def score(model, tok, variants, path, full=False):
+    """k-ordering consistency. full=False: stop at the first miss (as the plain passes ran);
+    full=True: every ordering, with P(gold) per ordering (the evidence passes, --full_evidence)."""
+    picks, p_gold = [], []
+    for v in variants:
+        L, probs = forced_choice(model, tok, v["question"], path)
+        picks.append(L)
+        p_gold.append(probs["ABCD".index(v["answer"])])
+        if L != v["answer"] and not full:
+            break
+    golds = "".join(v["answer"] for v in variants)
+    return {"correct": "".join(picks) == golds, "picks": picks, "answer": "".join(picks) + "|" + golds,
+            **({"p_gold_all": [round(p, 6) for p in p_gold]} if full else {})}
+
+
+def _cot_letter(resp, q):
+    """Letter of the last \\boxed{}: a bare letter, or a grid matched to the options; else a trailing letter."""
+    spans, i = [], resp.find("\\boxed{")
+    while i >= 0:
+        k, depth = i + 7, 1
+        while k < len(resp) and depth:
+            depth += {"{": 1, "}": -1}.get(resp[k], 0)
+            k += 1
+        spans.append(resp[i + 7:k - 1])
+        i = resp.find("\\boxed{", k)
+    opts = {L: re.sub(r"\s", "", g) for L, g in re.findall(r"^([A-H])\.\s*(\[\[.*\]\])\s*$", q, re.M)}
+    for s in reversed(spans):
+        t = s.strip().strip("()").strip()
+        if len(t) == 1 and t.upper() in LETTERS:
+            return t.upper()
+        hit = [L for L, g in opts.items() if t.startswith("[[") and g == re.sub(r"\s", "", t)]
+        if hit:
+            return hit[0]
+    m = re.findall(r"\b([A-H])\b[.)]?\s*$", resp.strip())
+    return m[-1].upper() if m else ""
+
+
+def score_cot(model, tok, variants, path, budget):
+    """CoT arm (--arc_cot): greedy reasoning up to `budget` tokens per ordering; if no letter was committed,
+    append COT_FORCE to the generated tokens and take the forced choice (budget forcing)."""
+    import torch
+    from .programs import run_program
+    picks, forced = [], 0
+    ids_l = letter_ids(tok)
+    with run_program(model, path), torch.no_grad():
+        for v in variants:
+            ids = tok(render(tok, v["question"], "r1", mode="cot"), return_tensors="pt").input_ids.to(model.device)
+            out = model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=budget,
+                                 do_sample=False, pad_token_id=tok.pad_token_id, use_cache=path == list(range(D)))
+            L = _cot_letter(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True), v["question"])
+            if not L:
+                f = torch.cat([out, tok(COT_FORCE, return_tensors="pt", add_special_tokens=False).input_ids.to(out.device)], 1)
+                row = model(input_ids=f, use_cache=False).logits[0, -1].float()
+                L, forced = "ABCD"[max(range(4), key=lambda j: float(row[ids_l[j]]))], forced + 1
+            picks.append(L)
+    golds = "".join(v["answer"] for v in variants)
+    return {"correct": "".join(picks) == golds, "picks": picks, "n_forced": forced}
+
+
+# ---------------------------------------------------------------------------------------------------------
+# program pool (generate_mcts.py --task arc_mc, analyze_arc_mcts.py --routes_out, make_arc_pool.py)
+# ---------------------------------------------------------------------------------------------------------
+
+
+def search_task(model, tok, item, index):
+    """The training-split search for one task (job 7157): 150 programs, reward = correct on all 3 orderings
+    - .2 x len/28, standard pass first, seed 42 + the task's line index in arc1-train-mc.jsonl.
+    As it ran: p_skip .12, p_loop .08, blocks <= 4 layers repeated <= 2 extra times, explore_eps .1
+    (the MMLU searches used p_loop .15, eps .2). Returns the evaluated programs in order."""
+    from .search import MCTS
+
+    def reward(path):
+        ok = score(model, tok, item["variants"], path)["correct"]
+        return (1.0 if ok else 0.0) - .2 * (len(path) / D), {"correct": ok}
+    m = MCTS(D, reward, rollouts=150, p_skip=.12, p_loop=.08, max_r=2, explore_eps=.1, seed=random.Random(42 + index))
+    m.run()
+    return m.evaluated
+
+
+def kind(path):
+    rep, skip = len(path) - len(set(path)), D - len(set(path))
+    return "mix" if rep and skip else "loop" if rep else "skip" if skip else "full"
+
+
+def discovered(searches, n=40):
+    """routes_arc.json: the n programs most often labelled valid (correct on the 3 search orderings), counted
+    over tasks in search order; ties keep first-seen order."""
+    cnt = Counter()
+    for evaluated in searches:
+        for path, correct in evaluated:
+            if correct and path != list(range(D)):
+                cnt[tuple(path)] += 1
+    return [{"id": "full", "type": "full", "path": list(range(D))}] + [
+        {"id": f"A{i:03d}", "type": kind(p), "path": list(p), "n_problems": c} for i, (p, c) in enumerate(cnt.most_common(n))]
+
+
+def _cycle(start, size, passes, path=None):
+    """Run layers start..start+size-1 `passes` times (inserted into `path`, default the standard pass)."""
+    path = path or list(range(D))
+    at, blk = path.index(start), list(range(start, min(start + size, D)))
+    return path[:at] + blk * passes + path[at + len(blk):]
+
+
+def motif_programs():
+    """The 56 programs designed from the loop-motif analysis of the verified repairs (in pool order):
+    two-pass cycles in the early (0-3) and mid (13-17) bands, three-pass cycles at the strongest spots,
+    an early plus a mid cycle, a mid cycle with late skips, and pure late skips as a no-cycle control."""
+    progs = [_cycle(s, k, 2) for s in (0, 1, 2, 3, 13, 14, 15, 16, 17) for k in (1, 2, 3, 4)]
+    progs += [_cycle(s, k, 3) for s in (1, 15, 16) for k in (2, 3)]
+    progs += [_cycle(s2, k2, 2, _cycle(s1, k1, 2)) for s1, k1 in ((0, 3), (1, 2)) for s2, k2 in ((14, 4), (15, 3), (16, 2))]
+    progs += [[l for l in _cycle(15, 3, 2) if l not in drop] for drop in ([21, 22, 23], [19, 20], [24, 25], [20, 23, 25])]
+    progs += [[l for l in range(D) if l not in drop] for drop in ([21, 22, 23], [19, 20, 21, 22], [24, 25], [11, 12])]
+    return progs
+
+
+def pool(found):
+    """pool_arc_oneshot.json: standard pass, motif programs M000.., then the discovered ones A000.. (renumbered),
+    dropping any program already in the pool."""
+    out, seen = [], set()
+    for rid, typ, path in ([("full", "full", list(range(D)))]
+                           + [(f"M{i:03d}", kind(p), p) for i, p in enumerate(motif_programs())]
+                           + [("A", r["type"], r["path"]) for r in found if r["id"] != "full"]):
+        if tuple(path) not in seen:
+            seen.add(tuple(path))
+            out.append({"id": rid if rid != "A" else f"A{sum(p['id'][0] == 'A' for p in out):03d}", "type": typ, "path": path})
+    return out
+
+
+def verify_sample(searches, seed=7, shards=4, n_disc=3, n_null=2):
+    """Which programs the held-out-ordering control re-scored (verify_arc_programs.py, 4 shards):
+    per task up to 3 search-valid programs and 2 search-invalid ones (the null), each list shuffled by a
+    per-shard Random(7). As it ran this is a sample (333 of 657 valid programs), not "every" program."""
+    todo = []
+    for s in range(shards):
+        rng = random.Random(seed)
+        for pid, evaluated in searches[s::shards]:
+            disc = [p for p, c in evaluated if c and p != list(range(D))]
+            inval = [p for p, c in evaluated if not c and p != list(range(D))]
+            rng.shuffle(disc)
+            rng.shuffle(inval)
+            todo += [(pid, "discovered", p) for p in disc[:n_disc]] + [(pid, "null", p) for p in inval[:n_null]]
+    return todo
+
+
+# ---------------------------------------------------------------------------------------------------------
+# per-task fitting and the 15-member vote (analyze_fitdemos.py, original arc_ensemble.py)
+# ---------------------------------------------------------------------------------------------------------
+
+
+def evidence(rows, task_of=lambda q: q.split("-")[1]):
+    """{(task, route): {(fit item id, ordering): P(gold)}} from evidence-pass rows."""
+    ev = {}
+    for r in rows:
+        for o, p in enumerate(r.get("p_gold_all") or []):
+            ev.setdefault((task_of(r["id"]), str(r["route_id"])), {})[(r["id"], o)] = float(p)
+    return ev
+
+
+def select(cells, routes, n_items=None, n_ord=8):
+    """Program (Eq. 1 on the task's own demonstrations): arg-max over `routes` of the mean P(gold) over the
+    task's cells, using the first n_items fit items (sorted ids) and their first n_ord orderings; ties -> the
+    first route in sorted order. cells: {route: {(item, ordering): P(gold)}}."""
+    items = sorted({i for i, _ in cells.get("full", cells[routes[0]])})[:n_items]
+    best, best_s = None, -1.0
+    for r in sorted(routes):
+        v = [p for (i, o), p in sorted(cells[r].items()) if i in items and o < n_ord]
+        if sum(v) / len(v) > best_s:
+            best, best_s = r, sum(v) / len(v)
+    return best
+
+
+def vote15(task, cells, answers):
+    """Vote15 exactly as the paper's .540 was computed (Aug-20 arc_ensemble.py). Units = the task's
+    (fit item, ordering) cells. 15 configurations: seeded random halves of the cells and their complements
+    (7 pairs + 1 half, skipping repeats). Member = arg-max program (identity excluded) of mean P(gold) on its
+    half, weighted by that program's mean P(gold) on the complement; members choosing the same program are
+    merged keeping the larger weight; weights floored at .01. Each ordering: weighted plurality of the members'
+    recorded test picks; correct iff it equals the gold on every ordering checked.
+    cells: {route: {cell: P(gold)}}; answers: {route: recorded test answer "picks|golds"}.
+    As it ran, two artefacts of the short-circuiting test pass enter (both reproduced here on purpose):
+      - a member that missed ordering o has no picks for later orderings and does not vote on them;
+      - the golds are read from the record of the first program in sorted order (A000), which is truncated
+        at A000's first miss, so only the orderings A000 reached are checked (1 of 3 when A000 misses the
+        first). On data with complete records this inflates the vote: 60 training tasks (tf5) .400 -> .517."""
+    rids = sorted(r for r in cells if r != "full")
+    picks = {r: a.split("|")[0] for r, a in answers.items()}
+    golds = answers[rids[0]].split("|")[1]
+    items = sorted(cells[rids[0]])
+    rng, half = random.Random(f"arcbag:{task}"), len(items) // 2
+    subs, seen = [], set()
+    while len(subs) < 15:
+        h = tuple(sorted(rng.sample(items, half)))
+        for cand in ((h, tuple(sorted(set(items) - set(h)))) if len(subs) <= 13 else (h,)):
+            if cand not in seen and len(subs) < 15:
+                seen.add(cand)
+                subs.append(list(cand))
+    members = {}
+    for sub in subs:
+        m = max(rids, key=lambda r: sum(cells[r][i] for i in sub) / len(sub))
+        oob = [i for i in items if i not in set(sub)]
+        members[m] = max(members.get(m, 0), sum(cells[m][i] for i in oob) / len(oob))
+    for o, g in enumerate(golds):
+        tally = Counter()
+        for m, w in members.items():
+            if o < len(picks[m]):
+                tally[picks[m][o]] += max(w, .01)
+        if not tally or max(tally, key=tally.get) != g:
+            return False
+    return True
+
+
+def lex_guess(item, key="variants"):
+    """The strongest content-based guessing rule: always pick the lexicographically smallest option string."""
+    for v in item[key]:
+        opts = dict(re.findall(r"^([A-D])\. (\[\[.*\]\])$", v["question"], re.M))
+        if min(opts, key=opts.get) != v["answer"]:
+            return False
+    return True
