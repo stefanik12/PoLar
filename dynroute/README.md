@@ -58,6 +58,29 @@ Other parts:
 Names are the original output-directory names. Model weights and the large intermediate tensors of §5 are not
 included; the scripts that need them say where they live.
 
+## Tests
+
+```bash
+python -m pytest dynroute/tests -q        # needs pytest, numpy, torch, transformers 5.x; scikit-learn and scipy as references
+```
+Model-level tests run on tiny randomly initialised models of each family (built from the real configs, CPU,
+seconds); tokenizers come from the local Hugging Face cache, and tests needing one skip without it. Every test
+name states the behaviour it checks; non-obvious tests say in their docstring why the behaviour matters.
+
+| File | What it checks |
+|---|---|
+| `test_programs.py` | program construction; execution equals the original per-family patches and a physically rebuilt model (mergekit-style passthrough); the model is restored afterwards |
+| `test_prompts.py`, `test_readout.py` | chat templates and scaffolds; Eq. 1 fitness against a direct computation, incl. the context/continuation token boundary; answer cut-off and Eq. 2 confidence; `\boxed{}` extraction; cache-free generation for programs; budget forcing |
+| `test_search.py` | budget, action-space constraints, determinism, UCT choice, backpropagation; identical to the original MCTS |
+| `test_selection.py` | answer matching; macro accuracy; ConfSwitch / Margin tie rules; cross-fitting without leakage; votes (unit weights = majority, earliest wins ties, normalisation first); oracles and the null |
+| `test_bank.py`, `test_mmlu.py` | export and loading of stored outputs; model registry; the runner end to end on a tiny model |
+| `test_tables.py` | every table differs from the paper in exactly the cells documented in VERIFICATION.md |
+| `test_arc.py`, `test_analysis*.py`, `test_baselines_*.py` | ARC-AGI bed, scoring, pool and vote; the statistics of §5 against scikit-learn / scipy; MindSkip, Dr.LLM and PoLar baselines |
+
+Test scenarios were taken from comparable projects: answer extraction in lm-evaluation-harness, ranking metrics in
+scikit-learn, vote aggregation in self-consistency libraries, MCTS test practice, Hugging Face tiny-model and
+chat-template tests, mergekit layer passthrough, Mixture-of-Depths / Router-Tuning routing invariants.
+
 ## Re-running experiments
 
 ```bash

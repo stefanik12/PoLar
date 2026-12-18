@@ -255,8 +255,9 @@ def score(model, tok, variants, path, full=False):
         p_gold.append(probs["ABCD".index(v["answer"])])
         if L != v["answer"] and not full:
             break
-    golds = "".join(v["answer"] for v in variants)
-    return {"correct": "".join(picks) == golds, "picks": picks, "answer": "".join(picks) + "|" + golds,
+    golds = "".join(v["answer"] for v in variants[:len(picks)])     # as it ran: the record ends where picks end
+    return {"correct": "".join(picks) == "".join(v["answer"] for v in variants), "picks": picks,
+            "answer": "".join(picks) + "|" + golds,
             **({"p_gold_all": [round(p, 6) for p in p_gold]} if full else {})}
 
 

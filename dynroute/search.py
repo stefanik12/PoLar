@@ -97,7 +97,7 @@ class MCTS:
 
     def run(self):
         self.evaluate(tuple(range(self.D)))          # the standard pass is always evaluated first
-        root = Node(0, (), 0, None, self.actions(0, 0, 0))
+        root = self.root = Node(0, (), 0, None, self.actions(0, 0, 0))   # kept for inspection
         while len(self.evaluated) < self.rollouts:
             node = root
             while not node.untried and node.children and node.cursor < self.D:
