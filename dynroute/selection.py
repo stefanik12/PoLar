@@ -57,11 +57,16 @@ def arm_hits(arm):
     return {q: ok(r) for q, r in arm.items()}
 
 
+def tie_order(names):
+    """The arms in tie-break order: TIE_ORDER first, then any other arm in the order given."""
+    return [a for a in TIE_ORDER if a in names] + [a for a in names if a not in TIE_ORDER]
+
+
 def conf_switch(arms, names=None):
-    """arms: {name: arm}. Highest confidence wins; ties broken by TIE_ORDER.
+    """arms: {name: arm}. Highest confidence wins; ties broken by TIE_ORDER. A missing confidence counts as 0.
     (Here and below, max() returns the first of several equal maxima, which implements the tie order.)"""
     names = names or list(arms)
-    order = [a for a in TIE_ORDER if a in names] + [a for a in names if a not in TIE_ORDER]
+    order = tie_order(names)
     pick = lambda q: max(order, key=lambda a: conf(arms[a][q]))
     return {q: ok(arms[pick(q)][q]) for q in arms[names[0]]}
 
@@ -76,15 +81,21 @@ def margin(arms, default, challengers, tau):
     return out
 
 
-def crossfit(hits_of, grid=TAU_GRID, folds=N_FOLDS):
+def folds(subjects, n=N_FOLDS):
+    """{subject: fold}: subject names sorted as strings and dealt round-robin (49 subjects -> 10,10,10,10,9)."""
+    return {s: i % n for i, s in enumerate(sorted(subjects))}
+
+
+def crossfit(hits_of, grid=TAU_GRID, n_folds=N_FOLDS):
     """Out-of-fold macro accuracy of a one-parameter rule. hits_of(param) -> {query: bool}.
-    Subjects are sorted and dealt round-robin into folds; on each training split the parameter with the
-    best macro accuracy is chosen (lowest grid value on ties) and applied to the held-out subjects."""
+    Subjects are dealt into folds (`folds`); on each training split the parameter with the best macro
+    accuracy is chosen (the first, i.e. lowest, grid value on ties) and applied to the held-out subjects.
+    Returns (accuracy, the parameter chosen for each fold)."""
     hits = {g: hits_of(g) for g in grid}
-    subs = sorted({subject(q) for q in hits[grid[0]]})
-    fold = {s: i % folds for i, s in enumerate(subs)}
+    fold = folds({subject(q) for q in hits[grid[0]]}, n_folds)
+    subs = sorted(fold)
     out, chosen = {}, []
-    for f in range(folds):
+    for f in range(n_folds):
         train = {s for s in subs if fold[s] != f}
         best = max(grid, key=lambda g: macro(hits[g], train))
         chosen.append(best)
@@ -100,7 +111,7 @@ def rank_switch(arms, names=None):
         cs = sorted(conf(r) for r in arms[a].values())
         rank = lambda c: (bisect.bisect_left(cs, c) + .5 * (bisect.bisect_right(cs, c) - bisect.bisect_left(cs, c))) / len(cs)
         pct[a] = {q: rank(conf(r)) for q, r in arms[a].items()}
-    order = [a for a in TIE_ORDER if a in names]
+    order = tie_order(names)
     return {q: ok(arms[max(order, key=lambda a: pct[a][q])][q]) for q in arms[names[0]]}
 
 

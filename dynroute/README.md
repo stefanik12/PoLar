@@ -73,7 +73,9 @@ name states the behaviour it checks; non-obvious tests say in their docstring wh
 | `test_prompts.py`, `test_readout.py` | chat templates and scaffolds; Eq. 1 fitness against a direct computation, incl. the context/continuation token boundary; answer cut-off and Eq. 2 confidence; `\boxed{}` extraction; cache-free generation for programs; budget forcing |
 | `test_search.py` | budget, action-space constraints, determinism, UCT choice, backpropagation; identical to the original MCTS |
 | `test_selection.py` | answer matching; macro accuracy; ConfSwitch / Margin tie rules; cross-fitting without leakage; votes (unit weights = majority, earliest wins ties, normalisation first); oracles and the null |
-| `test_bank.py`, `test_mmlu.py` | export and loading of stored outputs; model registry; the runner end to end on a tiny model |
+| `test_selection_corner_cases.py` | each selection rule against its description in the paper on hand-built corner cases (missing confidences, ties, empty answers, zero weights, whitespace variants), noting where the code follows the run rather than the wording; properties on random arms (every rule within the oracle, Margin at large tau = its default, Margin at tau 0 vs ConfSwitch differ only on ties, luck >= 0) |
+| `test_table_rules.py` | the composite rules of the tables: demonstration-gated regime, stable-candidate Program, ConfSwitch with Vote15, and every column of one ladder rung on a toy bank |
+| `test_bank.py`, `test_mmlu.py` | export and loading of stored outputs; model registry; the runner end to end on a tiny model; the bagging design (held-out pairs, seeds) |
 | `test_tables.py` | every table differs from the paper in exactly the cells documented in VERIFICATION.md |
 | `test_arc.py`, `test_analysis*.py`, `test_baselines_*.py` | ARC-AGI bed, scoring, pool and vote; the statistics of §5 against scikit-learn / scipy; MindSkip, Dr.LLM and PoLar baselines |
 

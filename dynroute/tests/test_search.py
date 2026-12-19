@@ -168,6 +168,30 @@ def test_backpropagation_adds_every_rollout_reward_along_its_path():
     check(m.root)
 
 
+# ---- which program the search selects ("Program" = its top-1) ------------------------------------------------------
+
+def test_on_equal_reward_the_standard_pass_ranks_first():
+    """The standard pass is evaluated first and the ranking is a stable sort: a program must be strictly better
+    to replace it (so 'search prefers the standard pass' counts ties toward the standard pass)."""
+    m = MCTS(D, lambda path: (.5, {}), 60, seed=0)
+    ranked = m.run()
+    assert ranked[0]["path"] == list(range(D))
+    assert [r["path"] for r in ranked] == [r["path"] for r in m.evaluated]   # all tied: evaluation order
+
+
+def test_a_program_better_by_any_margin_replaces_the_standard_pass():
+    ident = list(range(D))
+    m = MCTS(D, lambda path: (.5 + 1e-12 * (path != ident), {}), 60, seed=0)
+    ranked = m.run()
+    assert ranked[0]["path"] != ident and ranked[-1]["path"] == ident
+
+
+def test_programs_with_fewer_than_half_the_layers_never_reach_the_ranking():
+    """Their rollouts are backed up with reward 0 but not evaluated, even if the reward function would love them."""
+    m = MCTS(D, lambda path: (1.0 - len(set(path)) / D, {}), 120, p_skip=.9, seed=0)
+    assert all(len(set(r["path"])) >= D // 2 for r in m.run())
+
+
 # ---- regression against the original implementation ------------------------------------------------------------
 
 @pytest.mark.parametrize("depth, seed", [(24, 0), (28, 1), (32, 2), (36, 3)])

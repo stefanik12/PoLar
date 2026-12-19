@@ -118,6 +118,49 @@ def test_program_of_reads_the_kth_program_of_the_stored_search(tmp_path, monkeyp
     assert mmlu.program_of("k", "direct", "astro", 2) == identity(2)
 
 
+# ---- bagging: which demonstrations and seed each member's search uses -------------------------------------------
+
+def test_bagging_design_holds_every_demonstration_out_exactly_three_times():
+    """Paper: '15 members ... a fixed design of 15 held-out pairs in which every demonstration is held out three
+    times'. The runner and the Table 5 scorer must use the same design."""
+    from dynroute.tables.table5 import PAIRS
+    assert mmlu.PAIRS == PAIRS and len({frozenset(p) for p in PAIRS}) == 15
+    assert all(a != b for a, b in PAIRS)
+    assert sorted(i for p in PAIRS for i in p) == sorted(list(range(10)) * 3)
+
+
+@pytest.mark.parametrize("member", [None, 0, 6, 14])
+def test_each_search_fits_on_its_demonstrations_with_its_seed(toy_bed, monkeypatch, member):
+    """Full search: all 10 demonstrations, seed 13 (+ crc32 of the subject). Member m: the 8 outside PAIRS[m],
+    seed 13 + m; member 0 thus shares the full search's seed and differs only by its two held-out items."""
+    from dynroute import search as search_mod
+    seen = {}
+
+    class OneEval:                                 # evaluates the standard pass once and records the setup
+        def __init__(self, D, reward, rollouts, seed):
+            seen["seed"] = seed.random()
+            self.D, self.reward, self.evaluated = D, reward, []
+
+        def run(self):
+            r, meta = self.reward(identity(self.D))
+            self.evaluated = [{"path": identity(self.D), "reward": r, **meta}]
+            return self.evaluated
+    monkeypatch.setattr(mmlu, "MCTS", OneEval)
+    monkeypatch.setattr(mmlu.readout, "fitness", lambda model, tok, prompt, gold, path: (seen.setdefault("q", []).append(prompt) or .5, True))
+    monkeypatch.setattr(mmlu, "immediate_prompt", lambda tok, cfg, question: question)
+    mmlu.search(None, None, {"layers": 4, "scaffold": "plain"}, "astro", member=member)
+    held = () if member is None else mmlu.PAIRS[member]
+    assert seen["q"] == [f"Q: astro {i}?\n  choice: Mars\n  choice: X" for i in range(10) if i not in held]
+    assert seen["seed"] == search_mod.task_seed("astro", 13 + (member or 0)).random()
+
+
+def test_the_bagged_arm_of_member_m_runs_that_members_top_program(tmp_path, monkeypatch):
+    monkeypatch.setattr(mmlu, "RUNS", str(tmp_path))
+    (tmp_path / "bag_k_m3").mkdir()
+    (tmp_path / "bag_k_m3" / "astro.json").write_text(json.dumps({"top": [{"path": [0, 0, 1]}, {"path": [0, 1]}]}))
+    assert mmlu.program_of("k", "bag:3", "astro", 2) == [0, 0, 1]
+
+
 def test_answer_and_evidence_rows_have_the_fields_the_tables_read(toy_bed, tiny_qwen3):
     model, tok = tiny_qwen3
     cfg = tiny_cfg(model)

@@ -40,14 +40,23 @@ def arms(m):
 def demo_fitness_median(m, S):
     """Per subject: median gold probability of the standard pass over the 10 demonstrations (Eq. 1 terms),
     from the identity evidence pass where one was run, else from the search record of the identity program
-    (falling back to its mean reward when the identity is not among the stored top-10, as it ran)."""
+    (falling back to its mean reward when the identity is not among the stored top-10, as it ran).
+    The original recognised the identity as path == range(len(path)), which also matches a program that only
+    drops the last layers; no stored search contains one, so requiring the full depth changes no number."""
     if bank.exists(f"{m}_mmlu_idev"):
         by = {}
         for q, r in bank.arm(f"{m}_mmlu_idev").items():
             by.setdefault(subject(q), []).append(float(r["p_gold"]))
         return {s: median(v) for s, v in by.items()}
-    ident = lambda t: t["path"] == list(range(len(t["path"]))) and t.get("n_repeat", 0) == 0
-    return {s: next((median(t["p_gold_items"]) for t in j["top"] if ident(t)), j["full_reward"]) for s, j in S.items()}
+    ident = list(range(DEPTH[m]))
+    return {s: next((median(t["p_gold_items"]) for t in j["top"] if t["path"] == ident), j["full_reward"])
+            for s, j in S.items()}
+
+
+def demo_gate(A, med, theta):
+    """Demonstration-gated regime: per subject, Direct if the standard pass's median demonstration fitness is
+    at least theta, else CoT (theta cross-fitted over THETA_GRID)."""
+    return {q: ok(A["direct" if med[subject(q)] >= theta else "cot"][q]) for q in A["direct"]}
 
 
 def fit_items(t):
@@ -77,12 +86,11 @@ def rules(m):
     cands = [bank.arm(CANDS[m].format(k=k)) for k in range(10)]
     gold = {q: r["gt"] for q, r in A["direct"].items()}
     med = demo_fitness_median(m, S)
-    gate = lambda th: {q: ok(A["direct" if med[subject(q)] >= th else "cot"][q]) for q in gold}
     ident = sum(j["top"][0]["path"] == list(range(DEPTH[m])) for j in bank.searches(SEARCH_COUNT[m]).values())
     return {
         "Margin, CoT default": crossfit(lambda t: margin(A, "cot", ["direct", "pp"], t))[0],
         "rank-calibrated confidence": macro(rank_switch(A, ["direct", "cot", "pp"])),
-        "demonstration-gated regime": crossfit(gate, THETA_GRID)[0],
+        "demonstration-gated regime": crossfit(lambda th: demo_gate(A, med, th), THETA_GRID)[0],
         "ConfSwitch {Direct,CoT,Program}": macro(conf_switch(A)),
         "Margin, Direct default, CoT/Program": crossfit(lambda t: margin(A, "direct", ["cot", "pp"], t))[0],
         "CoT (10k)": macro(arm_hits(A["cot"])),

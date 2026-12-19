@@ -242,6 +242,33 @@ def test_skip_and_repeat_decisions_equal_the_program_under_run_program(family_mo
     assert torch.equal(forced, reference) and torch.equal(routed, reference)
 
 
+def test_skipping_every_layer_leaves_only_the_embedding_norm_and_head(family_model):
+    """The routers may decide 'skip' everywhere; the forward then maps embeddings straight to the logits."""
+    fam, model, tok = family_model
+    ids = ids_for(tok)
+    with drllm.Driver(model, routers=forced_routers([0] * D)) as drv:
+        routed = logits(model, ids)
+    stack = decoder_stack(model)
+    with torch.no_grad():
+        reference = model.lm_head(stack.norm(stack.embed_tokens(ids)))[0, -1]
+    assert drv.decisions == [0] * D
+    assert torch.allclose(routed, reference, atol=1e-5)
+
+
+def test_repeat_decisions_run_a_layer_twice_in_place_not_a_block_cycle(family_model):
+    """Per-layer labels cannot express a block cycle: decisions [.., 2, 2, ..] on layers 2-3 execute
+    2,2,3,3, which differs from the block cycle 2,3,2,3 the search may have found."""
+    fam, model, tok = family_model
+    ids = ids_for(tok)
+    with drllm.Driver(model, counts=[1, 1, 2, 2, 1, 1]):
+        routed = logits(model, ids)
+    with run_program(model, [0, 1, 2, 2, 3, 3, 4, 5]):
+        in_place = logits(model, ids)
+    with run_program(model, [0, 1, 2, 3, 2, 3, 4, 5]):
+        block = logits(model, ids)
+    assert torch.equal(routed, in_place) and not torch.allclose(routed, block)
+
+
 def test_driver_records_every_layers_pooled_input(family_model):
     """Features of every layer, also of layers it then skips (their input is still pooled), in fp16."""
     fam, model, tok = family_model
