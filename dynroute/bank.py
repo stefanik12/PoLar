@@ -21,6 +21,7 @@ BANK = os.environ.get("DYNROUTE_BANK", os.path.join(os.path.dirname(__file__), "
 
 
 def rows(name):
+    """All rows of a stored arm (list of dicts), or [] if it is not in the bank."""
     path = f"{BANK}/{name}.jsonl.gz"
     return [json.loads(line) for line in gzip.open(path, "rt")] if os.path.exists(path) else []
 
@@ -31,11 +32,13 @@ def arm(name, keep=None):
 
 
 def searches(name):
+    """A stored search: {subject: {"full_reward", "top"}}, or {} if it is not in the bank."""
     path = f"{BANK}/{name}.json.gz"
     return json.load(gzip.open(path, "rt")) if os.path.exists(path) else {}
 
 
 def exists(name):
+    """Whether the bank holds an arm or a search of this name."""
     return os.path.exists(f"{BANK}/{name}.jsonl.gz") or os.path.exists(f"{BANK}/{name}.json.gz")
 
 
@@ -46,8 +49,8 @@ def held_pair_weights(pattern, pairs):
     for m, pair in enumerate(pairs):
         per = {}
         for q, r in arm(pattern.format(m=m)).items():
-            s, i = q.split("-fit")[0], int(q.split("-fit")[1].split("-")[0])
-            if i in pair:
+            s, i = q.split("-fit")[0], int(q.split("-fit")[1].split("-")[0])   # "<subject>-fit<i>-ord0" -> subject, i
+            if i in pair:                                       # only the member's two held-out demonstrations
                 per.setdefault(s, []).append(r["p_gold"])
         for s, v in per.items():
             w.setdefault(s, {})[m] = mean(v)

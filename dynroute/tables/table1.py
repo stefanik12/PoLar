@@ -30,6 +30,6 @@ FROM = {  # Table 1 row -> (source table, row there)
 }
 
 if __name__ == "__main__":
-    src = {6: table6.compute(), 7: table7.compute()}
-    rows = [(r, src[t][name]) for r, (t, name) in FROM.items()]
+    src = {6: table6.compute(), 7: table7.compute()}   # {table: {row: {model or "avg": value}}}
+    rows = [(r, src[t][name]) for r, (t, name) in FROM.items()]   # each Table 1 row = a row of Table 6 or 7
     show("Table 1: accuracy on MMLU (49 tasks x 20 queries, macro accuracy)", MODELS + ["avg"], rows, PAPER)

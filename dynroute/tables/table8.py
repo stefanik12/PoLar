@@ -25,4 +25,5 @@ PAPER = {  # None = "–" in the paper; conf. "~.6" left out
 }
 
 if __name__ == "__main__":
+    # one row per checkpoint in training order; columns a rung lacks (no bagging, no draw 2) print as '–'
     show("Table 8: OLMo-3-7B trajectory on MMLU (macro accuracy)", COLS, [(label, rung(tag)) for label, tag in OLMO], PAPER)

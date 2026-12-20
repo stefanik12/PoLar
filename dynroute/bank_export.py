@@ -23,8 +23,10 @@ LADDER_ARMS = ["direct"] + [f"cand_k{k}" for k in range(10)]
 
 
 def sources():
+    """{banked name: raw output directory it is exported from} (also saved as bank/SOURCES.json)."""
     s = {}
     seven = {  # model: (dir in SW, arm names)
+        # DeepSeek: Direct, CoT, Program, its search, the 10 candidate arms, 15 bagged members and their evidence
         "ds": ["ds7b_mmlu_direct_c", "ds_mmlu_cot10k_c", "ds_mmlu_ppsearch_c", "mcts_ds"]
               + [f"ds_cand_k{k}" for k in range(10)] + [f"{p}_ds_m{m}" for p in ("bagarm", "oobev") for m in range(15)],
         "q3": ["q3_mmlu_direct_c", "q3_mmlu_cot10k_c", "q3_mmlu_ppsearch_c", "mcts_q3"] + [f"q3_cand_k{k}" for k in range(10)],
@@ -53,20 +55,24 @@ def sources():
         s[f"{t}_mcts"] = f"{OUT}/{t}_mcts"
         for a in LADDER_ARMS:
             s[f"{t}_{a}"] = f"{OUT}/{t}_{a}"
-            if os.path.isdir(f"{OUT}/{t}_{a}_r2"):
+            if os.path.isdir(f"{OUT}/{t}_{a}_r2"):              # second sampling draw (Transferable Oracle)
                 s[f"{t}_{a}_r2"] = f"{OUT}/{t}_{a}_r2"
-    for t in ("ol_s1a", "ol_s1b", "ol_s1c", "ol_base", "ol_sft", "ol_dpo", "ol_rlvr"):
+    for t in ("ol_s1a", "ol_s1b", "ol_s1c", "ol_base", "ol_sft", "ol_dpo", "ol_rlvr"):   # OLMo rungs with bagging
         s.update({f"{p}_{t}_m{m}": f"{OUT}/{p}_{t}_m{m}" for p in ("bagarm", "oobev") for m in range(15)})
     return s
 
 
 def export(name, src, dst):
+    """Export raw directory `src` as bank item `name` into `dst`; returns the number of rows/subjects (0: nothing).
+    An arm is a directory of results.shard*.jsonl files; a search is a directory of <subject>.json files."""
     if glob.glob(f"{src}/results.shard*.jsonl"):
         rows = {}
         for f in sorted(glob.glob(f"{src}/results.shard*.jsonl")):
             for line in open(f):
                 if line.strip():
                     r = json.loads(line)
+                    # keyed by (query, candidate rank): a later row of the same query replaces the earlier one
+                    # (resumed runs); PoLar arms keep all five ranked candidates of a query
                     rows[(r["id"], r.get("cand_rank"))] = {k: r[k] for k in KEEP if k in r}
         with gzip.open(f"{dst}/{name}.jsonl.gz", "wt") as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values())
@@ -76,6 +82,7 @@ def export(name, src, dst):
         out = {}
         for fn in files:
             j = json.load(open(fn))
+            # per subject: the standard pass's reward and the top-10 programs with their fitness
             out[j["task"]] = {"full_reward": j.get("full_reward"),
                               "top": [{k: t[k] for k in ("path", "reward", "n_repeat", "p_gold_items") if k in t} for t in j["top"]]}
         with gzip.open(f"{dst}/{name}.json.gz", "wt") as f:

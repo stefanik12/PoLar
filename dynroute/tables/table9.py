@@ -19,6 +19,7 @@ PAPER = {
     "APO soup": [.556, .523, .740, .653, .087, .892, .097, None],
     "final (Instruct)": [.549, .551, .765, .661, .104, .913, .112, None],
 }
+# Apertus values quoted in the text, in COLS order (only Direct, Program and identity given); keyed by rung name
 APERTUS_TEXT = {"s05": [.300, .259, None, None, None, None, None, 49], "s15": [.317, .318, None, None, None, None, None, 48],
                 "s25": [.340, .311, None, None, None, None, None, 48]}
 

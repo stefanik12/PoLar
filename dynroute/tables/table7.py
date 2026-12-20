@@ -29,17 +29,20 @@ rank1 = lambda r: r.get("cand_rank", 0) == 0          # the PoLar predictor deco
 
 
 def baseline(name, keep=None):
+    """Macro accuracy of a stored baseline arm (rows filtered by `keep`), or None if the arm was not run."""
     a = bank.arm(name, keep)
-    return macro(arm_hits(a)) if a else None
+    return macro(arm_hits(a)) if a else None             # bank.arm gives {} for a missing arm
 
 
 def compute():
+    """Returns {row: {model: value, "avg"}}; "avg" only for rows with a value on all seven models."""
     rows = {k: {} for k in PAPER}
     for m in MODELS:
         r = rules(m)
         rows["Direct (standard pass)"][m] = r["Direct"]
         rows["Margin (Direct default; Program)"][m] = r["Margin, Direct default, Program"]
         rows["MindSkip, transfer"][m] = baseline(f"mskarm_{m}")
+        # mean over the test queries of the per-query share of routed attention sub-layers kept
         rows["  realized capacity"][m] = mean(x["mindskip_capacity"] for x in bank.arm(f"mskarm_{m}").values())
         rows["MindSkip, few-shot"][m] = baseline(f"fs_mskarm_{m}")
         rows["Dr.LLM, few-shot"][m] = baseline(f"fs_drllmarm_{m}")
@@ -48,7 +51,7 @@ def compute():
     for vals in rows.values():
         if all(vals.get(m) is not None for m in MODELS):
             vals["avg"] = mean(vals[m] for m in MODELS)
-    rows["  realized capacity"].pop("avg", None)
+    rows["  realized capacity"].pop("avg", None)         # the paper gives no average capacity
     return rows
 
 

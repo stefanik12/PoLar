@@ -27,37 +27,43 @@ MODELS = {  # family -> a checkpoint of that family used in the paper
     "smollm3": "/data/llmc-michal/PP2/ckpts/smollm3_final",
     "apertus": "/data/llmc-michal/PP2/ckpts/apertus_inst",
 }
+# programs over the 8 layers: standard pass; layer 2 skipped; layers 3-4 once more; layer 1 twice more; layer 0
+# skipped + layers 4-6 once more; layers 1-2 once more + layers 5-6 skipped. (Actions of programs.build:
+# ("skip", start, k) and ("rep", start, k, extra passes).)
 PROGRAMS = [build(N_LAYERS, a) for a in (
     [], [("skip", 2, 1)], [("rep", 3, 2, 1)], [("rep", 1, 1, 2)], [("skip", 0, 1), ("rep", 4, 3, 1)],
     [("rep", 1, 2, 1), ("skip", 5, 2)])]
 
 
 def truncated(name):
+    """The checkpoint with only its first N_LAYERS decoder layers loaded, float32, in eval mode."""
     cfg = AutoConfig.from_pretrained(name, trust_remote_code=True)
-    text = getattr(cfg, "text_config", None) or cfg
+    text = getattr(cfg, "text_config", None) or cfg                # multimodal configs nest the decoder's config
     if getattr(text, "layer_types", None):
-        text.layer_types = text.layer_types[:N_LAYERS]
+        text.layer_types = text.layer_types[:N_LAYERS]            # per-layer attention types of the kept layers
     text.num_hidden_layers = N_LAYERS
     try:
         m = AutoModelForCausalLM.from_pretrained(name, config=cfg, torch_dtype=torch.float32)
-    except (ValueError, KeyError):
+    except (ValueError, KeyError):                                 # no causal-LM class for this config
         from transformers import AutoModelForImageTextToText
         m = AutoModelForImageTextToText.from_pretrained(name, config=cfg, torch_dtype=torch.float32)
     return m.eval()
 
 
 def logits(model, ids):
+    """Last-position logits (vocab,) of one cache-free forward of ids (1, T)."""
     with torch.no_grad():
         return model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False).logits[0, -1]
 
 
 def check(family):
+    """run_program vs the old patch on every program of PROGRAMS; prints one line, returns True if all are equal."""
     name = MODELS[family]
     tok = AutoTokenizer.from_pretrained(name)
     ids = tok("Q: Which planet is known as the red planet?\nA: The final answer is \\boxed{", return_tensors="pt").input_ids
     model = truncated(name)
-    stock = logits(model, ids)
-    new = []
+    stock = logits(model, ids)                                     # unmodified library forward
+    new = []                                                       # logits under run_program, one per program
     for p in PROGRAMS:
         with run_program(model, p):
             new.append(logits(model, ids))
@@ -68,10 +74,10 @@ def check(family):
         from llm_depth_router.patches.ministral3 import _ministral3_forward_patch
         type(decoder_stack(model)).forward = _ministral3_forward_patch
     model.model.loop_safe = True
-    ok = torch.equal(stock, new[0])
+    ok = torch.equal(stock, new[0])                                # PROGRAMS[0] is the standard pass
     report = [f"identity==stock: {ok}"]
     for p, n in zip(PROGRAMS, new):
-        setup_custom_path(model, p)
+        setup_custom_path(model, p)                                # the old executor runs program p
         old = logits(model, ids)
         same = torch.equal(old, n)
         ok &= same
@@ -81,6 +87,6 @@ def check(family):
 
 
 if __name__ == "__main__":
-    fams = sys.argv[1:] or list(MODELS)
+    fams = sys.argv[1:] or list(MODELS)                            # families named on the command line, else all
     results = {f: check(f) for f in fams}
     print("ALL PASS" if all(results.values()) else f"FAILED: {[f for f, r in results.items() if not r]}")

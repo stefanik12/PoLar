@@ -18,16 +18,17 @@ from dynroute.bank import BANK
 CACHE = os.environ["DYNROUTE_DS_CACHE"]
 
 if __name__ == "__main__":
-    pairs = json.load(gzip.open(f"{BANK}/t4_pairs.json.gz", "rt"))
+    pairs = json.load(gzip.open(f"{BANK}/t4_pairs.json.gz", "rt"))  # [{pid, exec_len, rep, correct_path, wrong_path}]
     final = lambda pid, path: np.load(f"{CACHE}/{cache_key(pid, path)}.npy")[-1]      # last executed layer
+    # (n_pairs, H) final states of the correct and the wrong program of every pair
     got = {k: np.stack([final(p["pid"], p[path]) for p in pairs]) for k, path in
            (("correct", "correct_path"), ("wrong", "wrong_path"))}
-    got["ref"] = np.stack([final(p["pid"], list(range(28))) for p in pairs])
+    got["ref"] = np.stack([final(p["pid"], list(range(28))) for p in pairs])   # standard pass of the same problem
     z = np.load(f"{BANK}/t4_finals.npz")
     for k in got:
-        assert np.array_equal(got[k], z[k]), k
+        assert np.array_equal(got[k], z[k]), k                      # same shape, equal values, same pair order
     print(f"PASS: banked final states == last trajectory rows for all {len(pairs)} pairs")
-    o = A.ood_pairs(*(got[k].astype(np.float32) for k in ("correct", "wrong", "ref")))
+    o = A.ood_pairs(*(got[k].astype(np.float32) for k in ("correct", "wrong", "ref")))   # Table 4's main rows
     for m, v in o.items():
         print(f"{m:<12} wrong {v['wrong']:.4f} correct {v['correct']:.4f} delta {v['delta']:+.4f} "
               f"CI [{v['ci'][0]:+.4f}, {v['ci'][1]:+.4f}] further {v['further']:.3f} AUC {v['auc']:.3f}")

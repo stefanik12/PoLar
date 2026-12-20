@@ -12,19 +12,21 @@ import torch
 from dynroute import arc, bank
 from dynroute.models import load
 
+# (banked bed, banked arm with the stored records, route id in the ARC pool)
 CASES = [("arc_bed_eval", "arc_std_eval177", "full"), ("arc_bed_train", "arc_test60", "M027")]
 
 if __name__ == "__main__":
-    n = int(sys.argv[1]) if len(sys.argv) > 1 else 2
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 2   # tasks per case (default 2)
     torch.set_num_threads(32)
     model, tok = load("deepseek-ai/DeepSeek-R1-Distill-Qwen-7B", device="cpu")
     model = model.float()
-    paths = {r["id"]: r["path"] for r in bank.searches("arc_pool_arc_oneshot")}
-    worst, same = 0.0, True
+    paths = {r["id"]: r["path"] for r in bank.searches("arc_pool_arc_oneshot")}   # route id -> program
+    worst, same = 0.0, True                         # largest |P(gold) difference|; all pick strings equal so far
     for bed, armname, route in CASES:
-        stored = {r["id"]: r for r in bank.rows(armname) if r.get("route_id") == route}
-        items = [r for r in bank.rows(bed) if r["id"] in stored][:n]
+        stored = {r["id"]: r for r in bank.rows(armname) if r.get("route_id") == route}   # this route's records
+        items = [r for r in bank.rows(bed) if r["id"] in stored][:n]   # first n bed items with a stored record
         for it in items:
+            # the records were run on the held-out orderings, with P(gold) for every ordering
             got, ref = arc.score(model, tok, it["verify_variants"], paths[route], full=True), stored[it["id"]]
             d = max(abs(a - b) for a, b in zip(got["p_gold_all"], ref["p_gold_all"]))
             worst, same = max(worst, d), same and got["answer"] == ref["answer"]

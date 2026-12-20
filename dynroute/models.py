@@ -55,17 +55,17 @@ def load(name, device="cuda"):
     """Model + tokenizer in the checkpoint's dtype. Large models: set POLAR_DEVICE_MAP=auto to shard."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tok = AutoTokenizer.from_pretrained(name, padding_side="left")
-    tok.pad_token = tok.pad_token or tok.eos_token
-    dmap = os.environ.get("POLAR_DEVICE_MAP")
+    tok.pad_token = tok.pad_token or tok.eos_token             # generation needs a pad token
+    dmap = os.environ.get("POLAR_DEVICE_MAP")                  # e.g. "auto": shard over the visible GPUs
     kw = dict(torch_dtype="auto", device_map=dmap) if dmap else dict(torch_dtype="auto")
     try:
         model = AutoModelForCausalLM.from_pretrained(name, **kw)
     except (ValueError, KeyError):                     # multimodal checkpoints (Gemma-4 -it, Ministral-3)
         from transformers import AutoModelForImageTextToText
         model = AutoModelForImageTextToText.from_pretrained(name, **kw)
-    if "gemma-4" in name.lower():
+    if "gemma-4" in name.lower():                              # memory workaround for the MoE experts (no output change)
         chunk_moe_experts(model, int(os.environ.get("POLAR_EXPERT_CHUNK", "64")))
-    return (model if dmap else model.to(device)).eval(), tok
+    return (model if dmap else model.to(device)).eval(), tok   # a sharded model is already placed
 
 
 def chunk_moe_experts(model, chunk):
@@ -76,18 +76,21 @@ def chunk_moe_experts(model, chunk):
             orig = mod.forward
 
             def fwd(h, *args, _orig=orig, **kw):
+                """The experts' forward over token chunks; h: (n_tokens, hidden)."""
                 n = h.shape[0]
                 if n <= chunk:
                     return _orig(h, *args, **kw)
+                # slice every per-token argument (first dimension n) to the chunk; pass the others unchanged
                 cut = lambda a, i: a[i:i + chunk] if hasattr(a, "shape") and a.shape[:1] == (n,) else a
+                # concatenate the chunk outputs along the token dimension
                 return torch.cat([_orig(h[i:i + chunk], *[cut(a, i) for a in args], **kw) for i in range(0, n, chunk)])
             mod.forward = fwd
 
-CKPTS = os.environ.get("DYNROUTE_CKPTS", "/data/llmc-michal/PP2/ckpts")
+CKPTS = os.environ.get("DYNROUTE_CKPTS", "/data/llmc-michal/PP2/ckpts")   # where the ladder checkpoints live
 
 
 def config(key):
     """Settings of a main model or a ladder rung (ladder checkpoints resolved under DYNROUTE_CKPTS)."""
     if key in MODELS:
         return MODELS[key]
-    return {**LADDERS[key], "hf": f"{CKPTS}/{LADDERS[key]['hf']}"}
+    return {**LADDERS[key], "hf": f"{CKPTS}/{LADDERS[key]['hf']}"}   # ladder: local checkpoint directory

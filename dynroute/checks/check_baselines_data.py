@@ -17,17 +17,17 @@ import os
 import sys
 
 REPO = os.environ.get("POLAR_REPO", "/data/llmc-michal/PP2/PoLar")
-sys.path.insert(0, os.getcwd())
-sys.path.append(REPO)
-sys.path.append(os.path.join(REPO, "scripts", "baselines"))
+sys.path.insert(0, os.getcwd())                     # dynroute from the current directory (python -I drops it)
+sys.path.append(REPO)                               # the original code, for the comparisons
+sys.path.append(os.path.join(REPO, "scripts", "baselines"))   # train_mindskip.py
 
 from dynroute.baselines import mindskip, drllm, polar_predictor   # noqa: E402
 from dynroute.models import MODELS                                  # noqa: E402
 
-O = "/data/llmc-michal/PP2/out"
-FS = f"{O}/fs"
-MDX = "/data/llmc-michal/PP2/paper_verify/t7/mdx_copy"
-FIT = f"{REPO}/data/mmlu_fit.jsonl"
+O = "/data/llmc-michal/PP2/out"                     # run outputs on llmc-gpu-2
+FS = f"{O}/fs"                                      # few-shot runs
+MDX = "/data/llmc-michal/PP2/paper_verify/t7/mdx_copy"   # copy of the mdx transfer-configuration outputs
+FIT = f"{REPO}/data/mmlu_fit.jsonl"                 # 49 subjects x 10 demonstrations posed as queries
 # per model, the inputs the few-shot driver used (scripts/mdx/fewshot_driver.sh `cfg`): search dir, evidence dirs,
 # identity-evidence dir (Dr.LLM's scan; PoLar got --identity_ev_dir only for ds/lm8/q3)
 INPUTS = {
@@ -41,15 +41,18 @@ INPUTS = {
 }
 SELECTED = {"transfer": {t: .1 for t in ("ds", "lm8", "min3", "q3", "q35")},     # mdx mindskip/selected.json
             "fewshot": {"ds": .1, "lm8": .1, "min3": .1, "q3": .01, "q35": .1, "gm26": .001, "gm31": .1}}  # fs/status.txt
-results = {}
+results = {}                                        # check name -> passed
 
 
 def report(name, ok, detail=""):
+    """Record and print one check result."""
     results[name] = ok
     print(f"[{'PASS' if ok else 'FAIL'}] {name} {detail}", flush=True)
 
 
 def check_selection():
+    """1. mindskip.select on each model's three stored lambda reports picks the lambda that was evaluated."""
+    # {{t}} / {{lam}} survive the f-string as {t} / {lam}, filled per model and lambda below
     for conf, pattern in (("transfer", f"{MDX}/mindskip/{{t}}_l{{lam}}/val_report.json"),
                           ("fewshot", f"{FS}/msk_{{t}}_l{{lam}}/val_report.json")):
         for t, want in SELECTED[conf].items():
@@ -59,6 +62,8 @@ def check_selection():
 
 
 def check_calibration():
+    """2. the few-shot calibration set; 3. mindskip.encode == the original encoder on 40 transfer rows and
+    20 few-shot rows, for the DeepSeek and Llama tokenizers."""
     fit = [json.loads(line) for line in open(FIT)]
     stored = [json.loads(line) for line in open(f"{FS}/msk_calib.jsonl")]
     report("mindskip few-shot calibration", mindskip.fewshot_calibration(fit) == stored, f"{len(stored)} rows")
@@ -70,28 +75,31 @@ def check_calibration():
         same = True
         for r in rows:
             a, b = mindskip.encode(r["messages"], tok, 2048), encode_with_messages_format(r, tok, 2048)
-            if (b["labels"] != -100).sum() == 0:
+            if (b["labels"] != -100).sum() == 0:    # original: no supervised token left -> ours must return None
                 same &= a is None
-            else:
+            else:                                   # else equal (input_ids, labels), ours flattened to 1-D
                 same &= a is not None and a[0].flatten().equal(b["input_ids"]) and a[1].flatten().equal(b["labels"])
         report(f"mindskip encode {t}", same, f"{len(rows)} rows")
 
 
 def supervision(t):
+    """drllm.load_supervision with model t's inputs: (fit, tops, ev, idev); evidence dirs k = 0..9."""
     sd, evk, idd = INPUTS[t]
     return drllm.load_supervision(FIT, sd, [evk.format(k) for k in range(10)], idd, MODELS[t]["layers"])
 
 
 def check_drllm_labels(t):
+    """4. drllm.fewshot_labels == the stored Dr.LLM label file of model t, row by row on the listed fields."""
     fit, tops, ev, idev = supervision(t)
     mine = drllm.fewshot_labels(fit, tops, ev, idev, MODELS[t]["layers"], t)
     stored = [json.loads(line) for line in open(f"{FS}/drllm_{t}/labels.mmlu_fewshot.{t}.jsonl")]
     keys = ("id", "question", "labels", "best_path", "k", "original_correct", "scaffold")
-    bad = sum(1 for a, b in zip(mine, stored) if any(a[k] != b[k] for k in keys))
+    bad = sum(1 for a, b in zip(mine, stored) if any(a[k] != b[k] for k in keys))   # rows differing in any key
     report(f"drllm labels {t}", len(mine) == len(stored) and bad == 0, f"{len(mine)} vs {len(stored)} rows, {bad} differ")
 
 
 def check_polar_corpus(t):
+    """5. polar_predictor.fewshot_samples == the stored PoLar few-shot corpus of model t (whole samples)."""
     fit, tops, ev, idev = supervision(t)
     if t in ("gm26", "gm31"):
         idev = {}                                # PoLar was not given their identity evidence (identity in top-10)
@@ -101,7 +109,10 @@ def check_polar_corpus(t):
 
 
 def check_pool_bookkeeping():
+    """6. polar_predictor.pool_sample rebuilds the bookkeeping fields of every stored DeepSeek pool sample
+    from its own evaluation records."""
     D, n, ok = 28, 0, True
+    # every DART-Math difficulty level, every shard (os.path.dirname(O) = /data/llmc-michal/PP2)
     for f in sorted(glob.glob(f"{os.path.dirname(O)}/polar_pools/ds/deepseek-ai/DeepSeek-R1-Distill-Qwen-7B/"
                               "dart-math-diff-*/merged_mcts_samples.shard*.json")):
         for s in json.load(open(f))["samples"]:
@@ -109,13 +120,13 @@ def check_pool_bookkeeping():
             ok &= all(mine[k] == s[k] for k in ("initial_score", "final_valid_transitions",
                                                "final_invalid_transitions", "mcts_stats"))
             n += 1
-    report("polar transfer pool bookkeeping (ds, llmc-gpu-2 pool)", ok and n > 0, f"{n} samples")
+    report("polar transfer pool bookkeeping (ds, llmc-gpu-2 pool)", ok and n > 0, f"{n} samples")   # n > 0: files found
 
 
 if __name__ == "__main__":
     check_selection()
     check_calibration()
-    for t in MODELS:
+    for t in MODELS:                                # all 7 model tags
         check_drllm_labels(t)
         check_polar_corpus(t)
     check_pool_bookkeeping()

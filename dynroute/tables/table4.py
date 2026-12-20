@@ -40,17 +40,21 @@ COLS = ["wrong", "correct", "Δ", "CI lo", "CI hi", "wrong further", "AUC"]
 
 
 def compute():
+    """Returns (rows for `show`: [(label, {column: value})], the fix/break control rows for the printed footnote)."""
+    # final states: correct / wrong (one row per pair, in pair order) and ref (the standard-pass cloud)
     z = np.load(f"{BANK}/t4_finals.npz", allow_pickle=True)
     pairs = json.load(gzip.open(f"{BANK}/t4_pairs.json.gz", "rt"))
-    assert list(z["pids"]) == [p["pid"] for p in pairs]
-    ood = A.ood_pairs(*(z[k].astype(np.float32) for k in ("correct", "wrong", "ref")))
+    assert list(z["pids"]) == [p["pid"] for p in pairs]   # state rows are aligned with the stored pairs
+    ood = A.ood_pairs(*(z[k].astype(np.float32) for k in ("correct", "wrong", "ref")))   # {metric: statistics}
     rows = []
     for name, label in (("cosine", "cosine (direction; survives the pre-norm)"),
                         ("Mahalanobis", "Mahalanobis (magnitude; divided out by the norm)")):
         o = ood[name]
+        # *o["ci"] unpacks (CI low, CI high) into the two CI columns
         rows.append((label, dict(zip(COLS, [o["wrong"], o["correct"], o["delta"], *o["ci"], o["further"], o["auc"]]))))
+    # control set: GSM8K fix/break pairs with the stored OOD scores of the looped and unlooped state
     flips = json.load(gzip.open(f"{BANK}/t4_flip_ood.json.gz", "rt"))
-    share = A.loop_presence_shares(flips, "maha")
+    share = A.loop_presence_shares(flips, "maha")        # {"break"|"fix": share where the unsuccessful one is further}
     rows.append(("control: cycle vs no-cycle pairs, break further", {"wrong further": share["break"]}))
     rows.append(("control: cycle vs no-cycle pairs, fix further", {"wrong further": share["fix"]}))
     rows.append(("control: cycle-on states, not count-matched", {"AUC": A.unmatched_loop_auc(flips, "maha")}))

@@ -31,37 +31,44 @@ PAPER = {  # DeepSeek, Qwen3
 
 
 def conf_switch_vote15(A, members, w):
+    """ConfSwitch {Direct,CoT,Vote15} as run (see the module docstring). A: arms(m); members: the 15 member arms;
+    w: {subject: {member: weight}}. Returns {query id: correct?} by normalised exact match."""
     out = {}
     for q, d in A["direct"].items():
         votes, rep = defaultdict(float), {}
         for m, arm in enumerate(members):          # hard Vote15, remembering each answer's most confident voter
             r = arm.get(q)
-            a = normalize(r and r.get("answer"))
+            a = normalize(r and r.get("answer"))   # a member without a row for q gives "" and does not vote
             if a:
-                votes[a] += w.get(subject(q), {}).get(m, 0.0)
+                votes[a] += w.get(subject(q), {}).get(m, 0.0)   # no held-out evidence -> weight 0
+                # strict >: on equal confidence the earlier member stays the representative
                 if a not in rep or (r.get("ans_conf") or 0) > (rep[a].get("ans_conf") or 0):
                     rep[a] = r
+        # (confidence, answer) of Direct and CoT; an arm without a confidence is left out
         cands = [(r["ans_conf"], normalize(r.get("answer"))) for r in (d, A["cot"][q]) if r.get("ans_conf") is not None]
         if votes:
-            v = max(votes, key=votes.get)
+            v = max(votes, key=votes.get)          # the Vote15 answer (weight ties: the answer voted first)
             if rep[v].get("ans_conf") is not None:
                 cands.append((rep[v]["ans_conf"], v))
+        # tuple max: highest confidence, ties to the alphabetically larger answer; no candidate -> wrong
         out[q] = bool(cands) and max(cands)[1] == normalize(d["gt"])
     return out
 
 
 def compute(m):
+    """Every Table 5 row for model m ("ds" or "q3"): the single-arm and Table 6 rows from mmlu7.rules, the
+    bagged rows from the 15 members."""
     r, A = rules(m), arms(m)
     members = [bank.arm(f"bagarm_{m}_m{k}") for k in range(15)]
-    w = bank.held_pair_weights(f"oobev_{m}_m{{m}}", PAIRS)
+    w = bank.held_pair_weights(f"oobev_{m}_m{{m}}", PAIRS)   # "{m}" left for held_pair_weights to fill per member
     gold = {q: x["gt"] for q, x in A["direct"].items()}
-    weight = lambda s, k: w.get(s, {}).get(k, 0.0)
+    weight = lambda s, k: w.get(s, {}).get(k, 0.0)            # member k's weight in subject s; 0 if missing
     return {
         "Direct (standard pass)": r["Direct"], "CoT (10k tokens)": r["CoT (10k)"],
         "Program (single fitted program)": r["Program (arg-max)"],
         "soft-Vote10 (one search's top-10)": r["soft-Vote10 (one search's top-10)"],
         "Vote15 (bagged, hard majority)": macro(vote(members, gold, weight)),
-        "soft-Vote15 (bagged, confidence-weighted)": macro(vote(members, gold, weight, soft=0.0)),
+        "soft-Vote15 (bagged, confidence-weighted)": macro(vote(members, gold, weight, soft=0.0)),   # missing conf = 0
         "ConfSwitch {Direct,CoT,Program}": r["ConfSwitch {Direct,CoT,Program}"],
         "ConfSwitch {Direct,CoT,Vote15}": macro(conf_switch_vote15(A, members, w)),
         "Margin (CoT default; Direct,Program)": r["Margin, CoT default"],

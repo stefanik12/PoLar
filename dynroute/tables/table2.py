@@ -68,37 +68,46 @@ LOST = {  # number in the paper -> why it cannot be recomputed
 
 
 def k3(rows, route=None, ids=None):
-    """Share of tasks correct on all orderings, for one route of an arm (optionally a subset of task ids)."""
+    """Share of tasks correct on all orderings, for one route of an arm (optionally a subset of task ids).
+    rows: one row per task with `correct` (all orderings right) and, in multi-route arms, `route_id`."""
+    # rows without route_id are standard-pass rows ("full"); route=None selects them
     hit = [r["correct"] for r in rows if r.get("route_id", "full") == (route or "full") and (ids is None or r["id"] in ids)]
     return sum(hit) / len(hit)
 
 
 def guess(bed):
+    """Share of bed items on which the content rule (lexicographically smallest option) is right on every
+    ordering (arc.lex_guess)."""
     return sum(map(arc.lex_guess, bed)) / len(bed)
 
 
 def search_counts():
-    """MCTS (raw labels) and held-out verification on the 262 training tasks."""
-    S = bank.searches("arc_mcts_arc_mc")
-    full = list(range(arc.D))
-    full_ok = {t: v["initial_score"] >= 1 for t, v in S.items()}
+    """MCTS (raw labels) and held-out verification on the 262 training tasks. Returns {Appendix C row: value}."""
+    S = bank.searches("arc_mcts_arc_mc")              # {task: {initial_score, evaluated: [(path, _, correct)]}}
+    full = list(range(arc.D))                         # the standard pass
+    full_ok = {t: v["initial_score"] >= 1 for t, v in S.items()}   # standard pass correct on the search orderings
     misses = [t for t, ok in full_ok.items() if not ok]
+    # raw label: some non-standard program the search evaluated was correct on the 3 search orderings
     raw = [t for t in misses if any(c and p != full for p, _, c in S[t]["evaluated"])]
+    # held-out control: group "discovered" = search-valid programs, "null" = search-rejected ones (arc.verify_sample)
     V = bank.searches("arc_verify")
+    # number of programs of group g that are right on the held-out orderings
     surv = lambda g: sum(r["survived"] for r in V if r["group"] == g)
+    # verified repairs: search-valid programs that survive, on tasks the standard pass misses
     reps = [r for r in V if r["group"] == "discovered" and r["survived"] and not full_ok[r["id"]]]
     kinds = defaultdict(int)
     for r in reps:
-        kinds[arc.kind(r["path"])] += 1
-    pool = bank.searches("arc_pool_arc_oneshot")
+        kinds[arc.kind(r["path"])] += 1               # "loop" (repeats only), "mix" (repeats + skips), "skip"
+    pool = bank.searches("arc_pool_arc_oneshot")      # [{id, type, path}]: "full", motif M000.., searched A000..
     survivors = {tuple(r["path"]) for r in V if r["group"] == "discovered" and r["survived"]}
     return {"standard pass, training split": sum(full_ok.values()) / len(S),
             "search: misses labelled repaired (of 181)": len(raw),
-            "verified: misses repaired (of 181)": len({r["id"] for r in reps}),
+            "verified: misses repaired (of 181)": len({r["id"] for r in reps}),   # distinct tasks
             "'valid' programs surviving held-out orderings (of 333)": surv("discovered"),
             "rejected programs surviving (of 524)": surv("null"),
             "verified repairs: pure cycles": kinds["loop"], "verified repairs: cycle+skip": kinds["mix"],
             "verified repairs: pure skips": kinds["skip"],
+            # - 1: the pool's first entry is the standard pass itself; ids start with M (motif) or A (searched)
             "pool programs": len(pool) - 1, "pool: motif-designed": sum(r["id"][0] == "M" for r in pool),
             "pool: searched": sum(r["id"][0] == "A" for r in pool),
             "pool: searched programs that survived verification": sum(tuple(r["path"]) in survivors for r in pool if r["id"][0] == "A")}
@@ -110,19 +119,26 @@ def qwen3_fitted():
     test (arms arc_q3_arc_fitted_c<k>). Program = the search's best candidate (c0). As it ran, the 'vote' is a
     weighted majority over the members' CORRECTNESS, not over their letters: fold members m=0..14 pick the
     candidate with the best mean P(gold) on demonstration cells ci % 15 != m (identity scored by its search
-    reward), weighted by the same on ci % 15 == m."""
+    reward), weighted by the same on ci % 15 == m.
+    Returns {Appendix C row: value}."""
+    # fit[k] = {task id: correct on the test} for candidate k = 0..9 and the identity "id"
     fit = {k: {r["id"]: r["correct"] for r in bank.rows(f"arc_q3_arc_fitted_c{k}")} for k in list(range(10)) + ["id"]}
     search, tasks = bank.searches("arc_mcts_q3"), sorted(fit["id"])
     vote = 0
     for t in tasks:
-        j, votes = search[t.replace("arc1e-", "")], defaultdict(float)
-        for m in range(15):
+        j, votes = search[t.replace("arc1e-", "")], defaultdict(float)   # search records are keyed without "arc1e-"
+        for m in range(15):                                              # fold member m
+            # in-fold mean P(gold) per candidate; the one-element list binds tr, and `if tr` drops candidates
+            # without in-fold demonstration terms
             scores = {k: sum(tr) / len(tr) for k, c in enumerate(j["top"][:10])
                       for tr in [[p for ci, p in enumerate(c.get("p_gold_items") or []) if ci % 15 != m]] if tr}
             scores["id"] = j["full_reward"]
-            bk = max(scores, key=scores.get)
+            bk = max(scores, key=scores.get)             # member's pick; ties: the better-ranked candidate
+            # held-out terms of the pick (cells ci % 15 == m); the identity has none stored
             held = [p for ci, p in enumerate((j["top"][bk].get("p_gold_items") if bk != "id" else None) or []) if ci % 15 == m]
+            # the member votes for its pick's correctness on t, with weight = held-out mean, else the search reward
             votes[bool(fit[bk].get(t))] += sum(held) / len(held) if held else (j["full_reward"] or 0.0)
+        # task counted correct if True carries the larger weight (on a tie, max() keeps the first key voted)
         vote += bool(votes) and max(votes, key=votes.get)
     n = len(tasks)
     return {"Qwen3-8B standard pass (176 tasks, tight bed)": k3(bank.rows("arc_q3_arc_test")),
@@ -133,9 +149,12 @@ def qwen3_fitted():
 
 
 def compute():
+    """Returns (Table 2 rows, tf5 supplementary rows, Appendix C rows, other fixed programs), each {label: value};
+    None marks a number whose raw data is lost."""
+    # bed items (one per kept task, with its orderings) and the stored summary of analyze_fitdemos.py
     ev, tr, summ = bank.rows("arc_bed_eval"), bank.rows("arc_bed_train"), bank.searches("arc_fitdemos_analysis")
     first60 = {r["id"] for r in tr[:60]}                       # data/arc1-train-mc-60.jsonl = first 60 tasks
-    fixed = bank.rows("arc_evalsplit_routes")
+    fixed = bank.rows("arc_evalsplit_routes")                  # fixed pool programs on the eval split, by route_id
     t2 = {
         "random guessing (content rule: lexicographically smallest option)": guess(ev),
         "  uniform guessing (1/4)^3": .25 ** 3,
@@ -148,15 +167,18 @@ def compute():
         "  eval-split pool oracle, 95 programs [stored summary]": summ["oracle"],
         "  standard pass [stored summary]": summ["full"],
     }
+    # tf5 reruns scored on verify_variants: standard pass, then CoT at thinking budgets 256 and 1024
     tf5 = {"177 evaluation tasks: standard / CoT 256 / CoT 1024": [k3(bank.rows(a)) for a in ("arc_std_eval177", "arc_coteval177_b256", "arc_coteval177_b1024")],
            "60 training tasks: standard / CoT 256 / CoT 1024": [k3(bank.rows(a)) for a in ("arc_test60", "arc_cotfull_b256", "arc_cotfull_b1024")]}
     app = {"training tasks kept (of 400)": len(tr), "evaluation tasks kept (of 400)": len(ev),
            "orderings in the bed (3 per task)": sum(len(r["variants"]) for r in tr + ev), **search_counts(),
+           # summ["crossfit"]: 200 random half splits of the tasks; the best fixed pool program on one half is
+           # scored on the other (both directions), averaged (analyze_fitdemos.py)
            "best fixed program, cross-fitted (200 splits) [stored summary]": summ["crossfit"],
            "fixed cycle over layers 15-18 (M027)": k3(fixed, "M027"),
            "fixed cycles 1-4 + 16-17, skip 23 (A020)": k3(fixed, "A020"),
            "CoT budget 0 / 60 training tasks": t2["  budget 0 on the same 60 tasks"],
-           "cycle 15-18 (M027), budget 0": k3(bank.rows("arc_3demo_routes"), "M027", first60),
+           "cycle 15-18 (M027), budget 0": k3(bank.rows("arc_3demo_routes"), "M027", first60),   # same 60 tasks
            **qwen3_fitted()}
     others = {f"fixed {r}": k3(fixed, r) for r in ("M047", "A029", "A003")}
     return t2, tf5, app, others
@@ -168,10 +190,11 @@ if __name__ == "__main__":
          ["accuracy"], [(k, {"accuracy": v}) for k, v in t2.items()], PAPER)
     print("supplementary, tf5 rerun on held-out orderings (verify_variants), full depth:")
     for k, v in tf5.items():
-        print(f"  {k:<58}" + " / ".join(f"{x:.3f}"[1:] for x in v))
+        print(f"  {k:<58}" + " / ".join(f"{x:.3f}"[1:] for x in v))   # [1:] drops the leading 0
     show("Appendix C: ARC numbers", ["value"], [(k, {"value": v}) for k, v in app.items()], APPENDIX)
     print("other fixed programs on the evaluation split: " + ", ".join(f"{k} {v:.3f}" for k, v in others.items()))
     print("\nNot recomputable (raw data lost):")
     for k, why in LOST.items():
         print(f"  {k}: {why}")
+    # two-sided sign test, 34 better vs 6 worse of 40: 2 * P(Binomial(40, 1/2) <= 6)
     print(f"  (sign test 34 vs 6: p = {2 * sum(math.comb(40, i) for i in range(7)) / 2 ** 40:.1e})")

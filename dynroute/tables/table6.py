@@ -2,7 +2,7 @@
 
     python -m dynroute.tables.table6
 Columns: the seven models, their average, the average minus always-CoT (ΔCoT) and the number of models
-on which the rule beats always-CoT ("+ on"). Rules are defined in tables/mmlu7.py and select.py.
+on which the rule beats always-CoT ("+ on"). Rules are defined in tables/mmlu7.py and selection.py.
 """
 from statistics import mean
 
@@ -38,23 +38,26 @@ PAPER_DELTA = {"Margin, CoT default": (.019, 5), "rank-calibrated confidence": (
 
 
 def compute():
+    """Returns {rule: {model: value, "avg", "ΔCoT", "+ on"}} in the row order of mmlu7.rules."""
     per_model = {m: rules(m) for m in MODELS}
     table = {}
     for rule in per_model[MODELS[0]]:
         vals = {m: per_model[m][rule] for m in MODELS}
-        if not isinstance(vals[MODELS[0]], int):
+        if not isinstance(vals[MODELS[0]], int):         # the subject-count row gets no average
             vals["avg"] = mean(vals[m] for m in MODELS)
         table[rule] = vals
     cot = table["CoT (10k)"]
     for rule, vals in table.items():
+        # ΔCoT and "+ on" for every accuracy row except CoT itself and the two oracles
         if "avg" in vals and rule != "CoT (10k)" and not rule.startswith("Oracle"):
             vals["ΔCoT"] = vals["avg"] - cot["avg"]
-            vals["+ on"] = sum(vals[m] > cot[m] for m in MODELS)
+            vals["+ on"] = sum(vals[m] > cot[m] for m in MODELS)   # strictly better than always-CoT
     return table
 
 
 if __name__ == "__main__":
     table = compute()
+    # the paper's row = 8 values + (ΔCoT, + on); rows without them get None (not compared)
     paper = {r: v + list(PAPER_DELTA.get(r, (None, None))) for r, v in PAPER.items()}
     show("Table 6: all arms and selection rules on MMLU (macro accuracy)", MODELS + ["avg", "ΔCoT", "+ on"],
          list(table.items()), paper)
